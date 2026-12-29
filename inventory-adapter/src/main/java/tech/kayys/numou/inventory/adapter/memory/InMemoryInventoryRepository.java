@@ -40,6 +40,13 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
     }
 
     @Override
+    public InventoryItem findItem(ItemId itemId) {
+        InventoryItem item = items.get(itemId);
+        if (item == null) throw new IllegalArgumentException("Unknown inventory item: " + itemId.value());
+        return item;
+    }
+
+    @Override
     public void registerWarehouse(Warehouse warehouse) {
         warehouses.put(warehouse.id(), warehouse);
     }
