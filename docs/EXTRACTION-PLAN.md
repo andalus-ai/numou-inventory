@@ -1,17 +1,19 @@
 # Inventory Extraction Plan
 
 ## Status
-Destination repository bootstrap only. Source code and database history have not yet been moved. The source remains numou-supply-chain/inventory.
+The standalone repository skeleton is established on `main`. The working branch `feat/complete-inventory-domain-extraction` now contains the complete inventory-domain source set currently present in `numou-supply-chain/inventory`: 24 production Java types and 5 domain tests. The source remains in Supply Chain; this is a copy-first extraction and not yet a cutover.
+
+The destination's Maven reactor is scaffolded, but no Maven build or tests have been run in this environment. Treat dependency resolution, compilation and test status as unverified until CI proves them.
 
 ## Source-to-destination migration
 | Source area | Destination | Decision |
 |---|---|---|
-| inventory-domain | inventory-domain | Migrate domain types after ownership review |
+| inventory-domain | inventory-domain | Copy complete current domain source and tests; review ownership and dependencies before finalizing |
 | inventory-spi | inventory-spi | Migrate ports and preserve compatible contracts |
 | inventory-application | inventory-application | Migrate use cases; introduce transaction boundary where required |
 | inventory-adapter | inventory-adapter | Migrate persistence and test adapters with migration history |
-| Warehouse aggregate and facility topology | numou-warehouse | Transfer ownership through compatible IDs/contracts |
-| StorageLocation hierarchy and physical bins | numou-warehouse | Transfer ownership; Inventory retains location references |
+| Warehouse aggregate and facility topology | numou-warehouse | Transitional copies remain in Inventory for source compatibility; transfer ownership through compatible IDs/contracts |
+| StorageLocation hierarchy and physical bins | numou-warehouse | Transitional copies remain in Inventory; Inventory should ultimately retain location references only |
 | Stock movement ledger | Inventory | Canonical immutable stock history |
 | Stock balances/projections | Inventory | Derived from movements and reservations |
 | Inventory reservations | Inventory | Canonical reservation state and concurrency control |
@@ -43,7 +45,7 @@ Destination repository bootstrap only. Source code and database history have not
 - Do not delete source code before destination and consumers are verified.
 
 ### Gate 4 — verification and cutover
-- Build standalone reactor using published Numou Framework parent.
+- Build standalone reactor using the published Numou Framework parent.
 - Run unit, architecture, adapter and PostgreSQL integration tests.
 - Verify concurrent stock issue and reservation races.
 - Verify tenant isolation and idempotency collision behavior.
@@ -54,11 +56,11 @@ Destination repository bootstrap only. Source code and database history have not
 1. Application services use Instant.now() directly; inject a Clock for deterministic tests.
 2. Legacy non-tenant service methods coexist with tenant-scoped facade; define one secure application boundary and migrate callers.
 3. SPI default methods throw UnsupportedOperationException; required capabilities should be explicit ports or adapter capability declarations.
-4. Warehouse and StorageLocation models overlap Warehouse ownership.
+4. Warehouse and StorageLocation models overlap Warehouse ownership and are transitional in this branch.
 5. Movement cost/currency needs explicit valuation policy and rounding semantics; do not infer accounting postings.
 6. Reservation expiry needs an explicit clock-driven, race-safe transition.
 7. Verify transfer is one atomic transaction and both entries share a stable transfer identity.
 8. Distinguish on-hand, reserved, allocated, damaged, quarantined and in-transit stock.
 
 ## Next implementation milestone
-Migrate the complete source tree, including tests and SQL migrations, preserving history. Do not report this bootstrap as a completed extraction.
+Complete SPI extraction, then application and adapters. Before calling the extraction complete, preserve and test Flyway migrations, verify Maven parent/dependency resolution, and build the standalone reactor. Keep the original Supply Chain inventory source until all consumers have migrated and rollback is proven.
