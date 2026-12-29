@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.sql.*;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
@@ -24,9 +25,15 @@ import java.util.stream.Collectors;
 public final class PostgresInventoryRepository implements InventoryRepository {
     private final DataSource dataSource;
     private final String tenantId;
+    private final Clock clock;
 
     public PostgresInventoryRepository(DataSource dataSource, String tenantId) {
+        this(dataSource, tenantId, Clock.systemUTC());
+    }
+
+    public PostgresInventoryRepository(DataSource dataSource, String tenantId, Clock clock) {
         this.dataSource = Objects.requireNonNull(dataSource, "DataSource is required");
+        this.clock = Objects.requireNonNull(clock, "Clock is required");
         this.tenantId = Objects.requireNonNull(tenantId, "Tenant is required").trim();
         if (this.tenantId.isBlank() || this.tenantId.length() > 80) {
             throw new IllegalArgumentException("Tenant must contain 1..80 characters");
