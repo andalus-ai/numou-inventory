@@ -212,7 +212,7 @@ public final class PostgresInventoryRepository implements InventoryRepository {
             String fp=fingerprint("reservation="+id.value()+"|"+movementPayload(movement)+"|required="+required.stripTrailingZeros().toPlainString());
             List<InventoryMovement> replay=readReceipt(c,key,"RESERVED_ISSUE",fp); if(replay!=null)return replay.get(0);
             InventoryReservation reservation=selectReservation(c,id,true);
-            if(reservation.status()!=ReservationStatus.ACTIVE || (reservation.expiresAt()!=null&&!reservation.expiresAt().isAfter(Instant.now())))
+            if(reservation.status()!=ReservationStatus.ACTIVE || (reservation.expiresAt()!=null&&!reservation.expiresAt().isAfter(clock.instant())))
                 throw new IllegalStateException("Reservation is not active");
             if(!reservation.itemId().equals(movement.itemId())||!reservation.warehouseId().equals(movement.warehouseId())
                 ||reservation.quantity().compareTo(required)!=0)throw new IllegalArgumentException("Issue does not match reservation");
@@ -233,7 +233,7 @@ public final class PostgresInventoryRepository implements InventoryRepository {
         return tx(c -> {
             lockStock(c,movement.itemId(),movement.warehouseId()); validateIssue(movement,required);
             InventoryReservation r=selectReservation(c,id,true);
-            if(r.status()!=ReservationStatus.ACTIVE || (r.expiresAt()!=null&&!r.expiresAt().isAfter(Instant.now())))
+            if(r.status()!=ReservationStatus.ACTIVE || (r.expiresAt()!=null&&!r.expiresAt().isAfter(clock.instant())))
                 throw new IllegalStateException("Reservation is not active");
             if(!r.itemId().equals(movement.itemId())||!r.warehouseId().equals(movement.warehouseId())||r.quantity().compareTo(required)!=0)
                 throw new IllegalArgumentException("Issue does not match reservation");
@@ -327,7 +327,7 @@ public final class PostgresInventoryRepository implements InventoryRepository {
             SELECT COALESCE(SUM(quantity),0) FROM inventory_reservations WHERE tenant_id=? AND item_id=? AND warehouse_id=?
               AND status='ACTIVE' AND (expires_at IS NULL OR expires_at>?)
             """)) {
-            ps.setString(1,tenantId);ps.setString(2,item.value());ps.setString(3,warehouse.value());ps.setTimestamp(4,Timestamp.from(Instant.now()));
+            ps.setString(1,tenantId);ps.setString(2,item.value());ps.setString(3,warehouse.value());ps.setTimestamp(4,Timestamp.from(clock.instant()));
             try(ResultSet rs=ps.executeQuery()){rs.next();return rs.getBigDecimal(1);}
         }
     }
