@@ -6,6 +6,7 @@ import tech.kayys.numou.inventory.domain.reservation.*;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -17,9 +18,16 @@ import java.util.Optional;
 public final class InventoryService {
 
     private final InventoryRepository repository;
+    private final Clock clock;
 
+    /** Compatibility constructor; production wiring should provide an explicit Clock. */
     public InventoryService(InventoryRepository repository) {
-        this.repository = Objects.requireNonNull(repository);
+        this(repository, Clock.systemUTC());
+    }
+
+    public InventoryService(InventoryRepository repository, Clock clock) {
+        this.repository = Objects.requireNonNull(repository, "Inventory repository is required");
+        this.clock = Objects.requireNonNull(clock, "Clock is required");
     }
 
     public void registerItem(InventoryItem item) { repository.registerItem(item); }
@@ -30,7 +38,7 @@ public final class InventoryService {
                                      BigDecimal quantity, BigDecimal unitCost, String currency, String ref) {
         Objects.requireNonNull(key, "Command key is required"); requirePositive(quantity, "Received quantity");
         return repository.saveMovementIdempotently(key, new InventoryMovement(MovementId.generate(), itemId,
-                warehouseId, MovementType.RECEIPT, quantity, unitCost, currency, ref, Instant.now()));
+                warehouseId, MovementType.RECEIPT, quantity, unitCost, currency, ref, clock.instant()));
     }
 
     /** Inward goods movement: increases stock on-hand. */
@@ -40,7 +48,7 @@ public final class InventoryService {
         requirePositive(quantity, "Received quantity");
         InventoryMovement movement = new InventoryMovement(
                 MovementId.generate(), itemId, warehouseId, MovementType.RECEIPT,
-                quantity, unitCost, currency, ref, Instant.now());
+                quantity, unitCost, currency, ref, clock.instant());
         repository.saveMovement(movement);
         return movement;
     }
@@ -56,7 +64,7 @@ public final class InventoryService {
 
         InventoryMovement movement = new InventoryMovement(
                 MovementId.generate(), itemId, warehouseId, MovementType.ISSUE,
-                quantity.negate(), unitCost, currency, ref, Instant.now());
+                quantity.negate(), unitCost, currency, ref, clock.instant());
         repository.postIssueIfAvailable(movement, quantity);
         return movement;
     }
@@ -69,7 +77,7 @@ public final class InventoryService {
         BigDecimal unitCost = current.onHand().signum() > 0
                 ? current.totalValue().divide(current.onHand(), 4, RoundingMode.HALF_UP) : BigDecimal.ZERO;
         return repository.postIssueIfAvailable(key, new InventoryMovement(MovementId.generate(), itemId,
-                warehouseId, MovementType.ISSUE, quantity.negate(), unitCost, currency, ref, Instant.now()), quantity);
+                warehouseId, MovementType.ISSUE, quantity.negate(), unitCost, currency, ref, clock.instant()), quantity);
     }
 
     /** Atomically posts both sides of an inter-warehouse stock transfer. */
@@ -87,7 +95,7 @@ public final class InventoryService {
                 ? source.totalValue().divide(source.onHand(), 4, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
 
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         InventoryMovement outbound = new InventoryMovement(
                 MovementId.generate(), itemId, fromWarehouse, MovementType.ISSUE,
                 quantity.negate(), unitCost, currency, ref + "-OUT", now);
@@ -107,7 +115,7 @@ public final class InventoryService {
         StockBalance source = getStockBalance(itemId, fromWarehouse);
         BigDecimal unitCost = source.onHand().signum() > 0
                 ? source.totalValue().divide(source.onHand(), 4, RoundingMode.HALF_UP) : BigDecimal.ZERO;
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         InventoryMovement outbound = new InventoryMovement(MovementId.generate(), itemId, fromWarehouse,
                 MovementType.ISSUE, quantity.negate(), unitCost, currency, ref + "-OUT", now);
         InventoryMovement inbound = new InventoryMovement(MovementId.generate(), itemId, toWarehouse,
@@ -167,7 +175,7 @@ public final class InventoryService {
 
     public InventoryReservation expireReservation(String tenantId, ReservationId id) {
         InventoryReservation current = reservationForTenant(tenantId, id);
-        if (current.expiresAt() == null || current.expiresAt().isAfter(Instant.now())) {
+        if (current.expiresAt() == null || current.expiresAt().isAfter(clock.instant())) {
             throw new IllegalStateException("Reservation has not expired");
         }
         return repository.updateReservation(current.expire());
@@ -184,7 +192,7 @@ public final class InventoryService {
         BigDecimal unitCost = current.onHand().signum() > 0
                 ? current.totalValue().divide(current.onHand(), 4, RoundingMode.HALF_UP) : BigDecimal.ZERO;
         InventoryMovement movement = new InventoryMovement(MovementId.generate(), itemId, warehouseId,
-                MovementType.ISSUE, quantity.negate(), unitCost, currency, ref, Instant.now());
+                MovementType.ISSUE, quantity.negate(), unitCost, currency, ref, clock.instant());
         return repository.postReservedIssue(reservationId, movement, quantity);
     }
 
@@ -202,7 +210,7 @@ public final class InventoryService {
         BigDecimal unitCost = current.onHand().signum() > 0
                 ? current.totalValue().divide(current.onHand(), 4, RoundingMode.HALF_UP) : BigDecimal.ZERO;
         InventoryMovement movement = new InventoryMovement(MovementId.generate(), itemId, warehouseId,
-                MovementType.ISSUE, quantity.negate(), unitCost, currency, ref, Instant.now());
+                MovementType.ISSUE, quantity.negate(), unitCost, currency, ref, clock.instant());
         return repository.postReservedIssue(key, reservationId, movement, quantity);
     }
 
@@ -232,7 +240,7 @@ public final class InventoryService {
         if (totalValue.signum() < 0) totalValue = BigDecimal.ZERO;
         BigDecimal reserved = repository.findReservations(itemId, warehouseId).stream()
                 .filter(r -> r.status() == ReservationStatus.ACTIVE)
-                .filter(r -> r.expiresAt() == null || r.expiresAt().isAfter(Instant.now()))
+                .filter(r -> r.expiresAt() == null || r.expiresAt().isAfter(clock.instant()))
                 .map(InventoryReservation::quantity).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal available = onHand.subtract(reserved).max(BigDecimal.ZERO);
         return new StockBalance(itemId, warehouseId, onHand, reserved, available, totalValue);

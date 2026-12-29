@@ -6,6 +6,7 @@ import tech.kayys.numou.inventory.spi.TenantInventoryRepositoryProvider;
 import tech.kayys.numou.inventory.spi.InventoryRepository;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -26,9 +27,15 @@ public final class TenantScopedInventoryService {
     private static final int MAX_TENANT_ID_LENGTH = 80;
 
     private final TenantInventoryRepositoryProvider repositories;
+    private final Clock clock;
 
     public TenantScopedInventoryService(TenantInventoryRepositoryProvider repositories) {
+        this(repositories, Clock.systemUTC());
+    }
+
+    public TenantScopedInventoryService(TenantInventoryRepositoryProvider repositories, Clock clock) {
         this.repositories = Objects.requireNonNull(repositories, "Tenant repository provider is required");
+        this.clock = Objects.requireNonNull(clock, "Clock is required");
     }
 
     public void registerItem(String tenantId, InventoryItem item) {
@@ -142,7 +149,7 @@ public final class TenantScopedInventoryService {
         String normalizedTenant = requireTenant(tenantId);
         InventoryRepository repository = Objects.requireNonNull(repositories.forTenant(normalizedTenant),
                 "Tenant repository provider returned no repository");
-        return new InventoryService(repository);
+        return new InventoryService(repository, clock);
     }
 
     private static InventoryCommandKey scopedKey(String tenantId, InventoryCommandKey key) {

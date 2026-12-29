@@ -1,6 +1,7 @@
 # Inventory Extraction Plan
 
 ## Status
+Implementation migration is staged on `feat/extract-inventory-implementation`. The 54 non-POM source files are present byte-for-byte in the destination; the five Maven POMs are destination-adapted. The source remains authoritative until architecture boundary cleanup, standalone build, tests, consumer migration and data cutover are verified.
 The destination repository now contains a copy of all 59 files currently under `numou-supply-chain/inventory/`, including all four Maven modules, production sources, existing tests, adapter documentation, and both Flyway migrations. A source/destination tree comparison was used to confirm there are no remaining files from that source subtree missing in the destination.
 
 This is a copy-first extraction only. The source remains unchanged and consumers have not been migrated. No Maven build, unit test suite, PostgreSQL integration test, or migration replay has been executed in this environment; compilation and runtime compatibility remain unverified.
@@ -64,5 +65,14 @@ The extraction branch is `feat/complete-inventory-domain-extraction`; draft PR #
 7. Verify transfer is one atomic transaction and both entries share a stable transfer identity.
 8. Distinguish on-hand, reserved, allocated, damaged, quarantined and in-transit stock.
 
+## Current migration evidence
+- Source subtree: 59 files.
+- Destination branch: all 59 source paths are represented; 54 non-POM files have identical Git blob content and five POMs are intentionally adapted to the destination reactor.
+- Both original Flyway migrations and all source tests are included.
+- Existing destination bootstrap files and contributor guidance are retained.
+- The copied implementation still contains legacy physical Warehouse/StorageLocation models and the `inventory_warehouses` table. These are compatibility debt, not an endorsement of Inventory owning WMS topology. A separate contract/schema migration is required before removing them.
+- The source subtree has not been deleted. No Maven build, unit tests, PostgreSQL integration tests, or consumer compatibility checks have been run in this environment.
+
 ## Next implementation milestone
+Resolve the physical-location ownership boundary without breaking the current schema/API: define Warehouse-owned facility/location contracts, retain Inventory-side opaque identifiers, introduce a compatible adapter/schema migration, and add migration/consumer tests. Then run the standalone Maven reactor and PostgreSQL concurrency/tenant/idempotency suite. Do not report extraction complete until those gates pass.
 Run the standalone Maven reactor and resolve dependency/build issues, then audit and harden the copied application/SPI/adapter contracts. After tests pass, migrate Supply Chain consumers through a compatibility path. Do not delete the source or claim a production cutover until tenant isolation, concurrency, idempotency, migration replay and rollback are demonstrated.
