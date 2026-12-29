@@ -51,6 +51,7 @@ public record InventoryReservation(
         }
     }
 
+    /** Compatibility factory; application code should supply its injected clock explicitly. */
     public static InventoryReservation create(
             String tenantId,
             ItemId itemId,
@@ -58,6 +59,20 @@ public record InventoryReservation(
             BigDecimal quantity,
             String uom,
             String sourceReference,
+            Instant expiresAt
+    ) {
+        return create(tenantId, itemId, warehouseId, quantity, uom, sourceReference, Instant.now(), expiresAt);
+    }
+
+    /** Creates a reservation with an application-supplied creation instant. */
+    public static InventoryReservation create(
+            String tenantId,
+            ItemId itemId,
+            WarehouseId warehouseId,
+            BigDecimal quantity,
+            String uom,
+            String sourceReference,
+            Instant createdAt,
             Instant expiresAt
     ) {
         return new InventoryReservation(
@@ -70,7 +85,7 @@ public record InventoryReservation(
                 uom,
                 ReservationStatus.ACTIVE,
                 sourceReference,
-                Instant.now(),
+                Objects.requireNonNull(createdAt, "createdAt cannot be null"),
                 expiresAt,
                 1
         );
