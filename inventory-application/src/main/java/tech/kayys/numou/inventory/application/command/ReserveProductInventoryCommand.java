@@ -32,6 +32,8 @@ public record ReserveProductInventoryCommand(
         if (quantity.signum() <= 0) throw new IllegalArgumentException("quantity must be positive");
         quantity = quantity.stripTrailingZeros();
         if (quantity.scale() > 8) throw new IllegalArgumentException("quantity supports at most 8 decimal places");
+        if (quantity.precision() - quantity.scale() > 16)
+            throw new IllegalArgumentException("quantity exceeds the inventory NUMERIC(24,8) range");
         uom = required(uom, "uom");
         if (uom.length() > 80) throw new IllegalArgumentException("uom exceeds 80 characters");
         sourceReference = required(sourceReference, "sourceReference");
