@@ -67,6 +67,9 @@ public final class ProductInventoryReservationService {
     private static String requiredTenant(String tenantId) {
         if (tenantId == null || tenantId.isBlank())
             throw new SecurityException("Authenticated inventory tenant context is missing");
-        return tenantId.trim();
+        String normalized = tenantId.trim();
+        if (normalized.length() > 80 || normalized.indexOf(':') >= 0)
+            throw new SecurityException("Authenticated inventory tenant context is invalid");
+        return normalized;
     }
 }
