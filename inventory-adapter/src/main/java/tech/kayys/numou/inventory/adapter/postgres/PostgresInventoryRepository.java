@@ -59,6 +59,27 @@ public final class PostgresInventoryRepository implements InventoryRepository {
     }
 
     @Override
+    public InventoryItem findItem(ItemId itemId) {
+        Objects.requireNonNull(itemId, "itemId is required");
+        return tx(c -> {
+            try (PreparedStatement ps = c.prepareStatement("""
+                    SELECT item_id, sku, name, valuation_method, tracking_method, uom
+                      FROM inventory_items
+                     WHERE tenant_id = ? AND item_id = ?
+                    """)) {
+                ps.setString(1, tenantId);
+                ps.setString(2, itemId.value());
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) throw new IllegalArgumentException("Unknown inventory item: " + itemId.value());
+                    return new InventoryItem(ItemId.of(rs.getString("item_id")), rs.getString("sku"),
+                            rs.getString("name"), ValuationMethod.valueOf(rs.getString("valuation_method")),
+                            TrackingMethod.valueOf(rs.getString("tracking_method")), rs.getString("uom"));
+                }
+            }
+        });
+    }
+
+    @Override
     public void registerWarehouse(Warehouse w) {
         Objects.requireNonNull(w);
         tx(c -> {
