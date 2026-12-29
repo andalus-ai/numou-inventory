@@ -56,7 +56,7 @@ The migrated source still includes a `Warehouse` aggregate, physical `StorageLoc
 - Movement history is immutable; corrections use compensating movements.
 - Transfer legs must commit atomically and share a stable transfer identity.
 - External events must be published only after commit through an outbox; the current migrated source does not yet establish a complete outbox implementation.
-- Time must be supplied through an injectable clock for deterministic expiry and reservation tests; current services/adapters still call `Instant.now()` directly.
+- Time is supplied through an injectable `Clock` in the application service and both persistence adapters. Compatibility constructors default to UTC system time; production composition should inject a shared clock. A fixed-clock application test verifies movement timestamps.
 
 ## Verification status
 
