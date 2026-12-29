@@ -12,6 +12,8 @@ import java.util.List;
  */
 public interface InventoryRepository {
     void registerItem(InventoryItem item);
+    /** @deprecated Warehouse master data is managed by numou-warehouse; keep only opaque IDs in Inventory. */
+    @Deprecated(forRemoval = false)
     void registerWarehouse(Warehouse warehouse);
     void saveMovement(InventoryMovement movement);
     default InventoryMovement saveMovementIdempotently(InventoryCommandKey key, InventoryMovement movement) {
