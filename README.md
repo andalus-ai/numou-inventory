@@ -25,6 +25,6 @@ A purchase order is not a stock receipt. Inventory changes only from an accepted
 | inventory-adapter | Persistence, messaging and runtime adapters |
 
 ## Extraction status
-This repository is being established as the destination for the existing inventory implementation in numou-supply-chain. This bootstrap does not mean source migration is complete. The source tree remains authoritative until code, tests, migrations, consumers and CI checks have been migrated and verified. See docs/EXTRACTION-PLAN.md.
+The source implementation, tests, and Flyway V1/V2 migrations have been copied to the extraction branch. The five Maven POMs are adapted for the standalone destination reactor. This is an implementation migration milestone, not a completed cutover: Warehouse/StorageLocation compatibility models remain transitional, the source tree remains authoritative, and no Maven or PostgreSQL tests have yet been run. See docs/EXTRACTION-PLAN.md and docs/ARCHITECTURE.md.
 
 Read AGENTS.md before making changes. The Maven parent is the shared Numou Framework published by Numou Core.
