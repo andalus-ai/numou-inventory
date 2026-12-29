@@ -31,6 +31,8 @@ class ProductInventoryReservationServiceTest {
         AtomicReference<InventoryCommandKey> commandKey = new AtomicReference<>();
         InventoryProductLinkRepository links = links("tenant-a", itemId, product);
         TenantScopedInventoryService inventory = new TenantScopedInventoryService(tenant -> repository((method, args) -> {
+            if (method.equals("findItem")) return new InventoryItem(itemId, "SKU-1", "Coffee",
+                    ValuationMethod.WEIGHTED_AVERAGE, TrackingMethod.NONE, "EA");
             if (method.equals("reserveIfAvailable")) {
                 commandKey.set((InventoryCommandKey) args[0]);
                 return args[1];
@@ -89,6 +91,24 @@ class ProductInventoryReservationServiceTest {
                 ProductReference.of("product-a"), ItemId.of("item-1"), WarehouseId.of("warehouse-1"),
                 "key-1", NOW)));
         assertFalse(lookupCalled.get());
+    }
+
+    @Test
+    void rejectsUnitDifferentFromInventoryItemMaster() {
+        ItemId itemId = ItemId.of("item-1");
+        var service = new ProductInventoryReservationService(
+                links("tenant-a", itemId, ProductReference.of("product-a")),
+                new TenantScopedInventoryService(tenant -> repository((method, args) -> {
+                    if (method.equals("findItem")) return new InventoryItem(itemId, "SKU-1", "Coffee",
+                            ValuationMethod.WEIGHTED_AVERAGE, TrackingMethod.NONE, "KG");
+                    fail("reservation must not be attempted");
+                    return null;
+                }), Clock.fixed(NOW, ZoneOffset.UTC)),
+                () -> "tenant-a", Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertThrows(IllegalArgumentException.class, () -> service.reserve(command(
+                ProductReference.of("product-a"), itemId, WarehouseId.of("warehouse-1"),
+                "key-1", NOW.plusSeconds(60))));
     }
 
     @Test
