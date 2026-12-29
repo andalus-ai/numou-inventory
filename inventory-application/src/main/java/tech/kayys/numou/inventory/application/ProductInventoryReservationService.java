@@ -43,6 +43,10 @@ public final class ProductInventoryReservationService {
         if (!link.productReference().equals(command.productReference()))
             throw new SecurityException("inventory item is not linked to the requested canonical product");
 
+        var item = inventory.findItem(tenantId, command.inventoryItemId());
+        if (!item.uom().equals(command.uom()))
+            throw new IllegalArgumentException("reservation UOM does not match the canonical inventory item UOM");
+
         InventoryCommandKey key = new InventoryCommandKey(COMMAND_SCOPE, command.idempotencyKey());
         InventoryReservation reservation = inventory.reserve(tenantId, key,
                 command.inventoryItemId(), command.warehouseId(), command.quantity(), command.uom(),
