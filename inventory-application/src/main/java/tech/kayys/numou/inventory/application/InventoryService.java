@@ -129,7 +129,7 @@ public final class InventoryService {
         Objects.requireNonNull(key, "Command key is required"); requirePositive(quantity, "Reserved quantity");
         Objects.requireNonNull(tenantId, "Tenant id is required");
         if (tenantId.isBlank()) throw new IllegalArgumentException("Tenant id must not be blank");
-        return repository.reserveIfAvailable(key, InventoryReservation.create(tenantId, itemId, warehouseId, quantity, uom, sourceReference, expiresAt));
+        return repository.reserveIfAvailable(key, InventoryReservation.create(tenantId, itemId, warehouseId, quantity, uom, sourceReference, clock.instant(), expiresAt));
     }
 
     public InventoryReservation reserve(String tenantId, ItemId itemId, WarehouseId warehouseId,
@@ -138,7 +138,7 @@ public final class InventoryService {
         Objects.requireNonNull(tenantId, "Tenant id is required");
         if (tenantId.isBlank()) throw new IllegalArgumentException("Tenant id must not be blank");
         return repository.reserveIfAvailable(InventoryReservation.create(
-                tenantId, itemId, warehouseId, quantity, uom, sourceReference, expiresAt));
+                tenantId, itemId, warehouseId, quantity, uom, sourceReference, clock.instant(), expiresAt));
     }
 
     /** Idempotently releases an active reservation; already released/expired reservations are returned unchanged. */
