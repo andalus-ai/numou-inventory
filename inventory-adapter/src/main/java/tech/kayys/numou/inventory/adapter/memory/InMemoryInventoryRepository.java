@@ -5,6 +5,7 @@ import tech.kayys.numou.inventory.spi.InventoryRepository;
 import tech.kayys.numou.inventory.domain.reservation.*;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,15 @@ import java.util.concurrent.ConcurrentHashMap;
  * cross-process or durable database transaction guarantees.
  */
 public final class InMemoryInventoryRepository implements InventoryRepository {
+    private final Clock clock;
+
+    public InMemoryInventoryRepository() {
+        this(Clock.systemUTC());
+    }
+
+    public InMemoryInventoryRepository(Clock clock) {
+        this.clock = java.util.Objects.requireNonNull(clock, "Clock is required");
+    }
     private final ConcurrentHashMap<ItemId, InventoryItem> items = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<WarehouseId, Warehouse> warehouses = new ConcurrentHashMap<>();
     private final List<InventoryMovement> movements = new ArrayList<>();
