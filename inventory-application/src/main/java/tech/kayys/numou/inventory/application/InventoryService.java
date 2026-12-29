@@ -31,6 +31,8 @@ public final class InventoryService {
     }
 
     public void registerItem(InventoryItem item) { repository.registerItem(item); }
+    /** @deprecated Warehouse master data is managed by numou-warehouse. */
+    @Deprecated(forRemoval = false)
     public void registerWarehouse(Warehouse wh) { repository.registerWarehouse(wh); }
 
     /** Idempotent receipt; key must remain stable across retries. */
