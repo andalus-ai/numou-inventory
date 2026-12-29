@@ -31,6 +31,10 @@ public final class InventoryService {
     }
 
     public void registerItem(InventoryItem item) { repository.registerItem(item); }
+    public InventoryItem findItem(ItemId itemId) {
+        return Objects.requireNonNull(repository.findItem(Objects.requireNonNull(itemId, "itemId is required")),
+                "Inventory item was not found");
+    }
     public void registerWarehouse(Warehouse wh) { repository.registerWarehouse(wh); }
 
     /** Idempotent receipt; key must remain stable across retries. */
