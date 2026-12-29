@@ -6,6 +6,7 @@ import tech.kayys.numou.inventory.domain.reservation.*;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -17,9 +18,16 @@ import java.util.Optional;
 public final class InventoryService {
 
     private final InventoryRepository repository;
+    private final Clock clock;
 
+    /** Compatibility constructor; production wiring should provide an explicit Clock. */
     public InventoryService(InventoryRepository repository) {
-        this.repository = Objects.requireNonNull(repository);
+        this(repository, Clock.systemUTC());
+    }
+
+    public InventoryService(InventoryRepository repository, Clock clock) {
+        this.repository = Objects.requireNonNull(repository, "Inventory repository is required");
+        this.clock = Objects.requireNonNull(clock, "Clock is required");
     }
 
     public void registerItem(InventoryItem item) { repository.registerItem(item); }
