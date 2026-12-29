@@ -6,6 +6,9 @@ import tech.kayys.numou.inventory.spi.InventoryRepository;
 import tech.kayys.numou.inventory.domain.reservation.*;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -16,6 +19,18 @@ import java.util.concurrent.Future;
 import static org.junit.jupiter.api.Assertions.*;
 
 class InventoryServiceTest {
+
+    @Test
+    void movement_timestamps_use_the_injected_clock() {
+        Instant fixedInstant = Instant.parse("2026-01-02T03:04:05Z");
+        var service = new InventoryService(new TestInventoryRepository(),
+                Clock.fixed(fixedInstant, ZoneOffset.UTC));
+
+        InventoryMovement movement = service.receive(ItemId.generate(), WarehouseId.generate(),
+                BigDecimal.ONE, new BigDecimal("2.00"), "IDR", "CLOCK-TEST");
+
+        assertEquals(fixedInstant, movement.occurredAt());
+    }
 
     @Test
     void receive_issue_and_balance_tracking() {
