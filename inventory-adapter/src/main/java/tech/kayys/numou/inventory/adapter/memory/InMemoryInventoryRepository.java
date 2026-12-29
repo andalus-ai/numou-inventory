@@ -192,7 +192,7 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
         InventoryReservation reservation = reservations.get(reservationId);
         if (reservation == null) throw new IllegalArgumentException("Unknown reservation: " + reservationId.value());
         if (reservation.status() != ReservationStatus.ACTIVE
-                || (reservation.expiresAt() != null && !reservation.expiresAt().isAfter(java.time.clock.instant()))) {
+                || (reservation.expiresAt() != null && !reservation.expiresAt().isAfter(clock.instant()))) {
             throw new IllegalStateException("Reservation is not active");
         }
         if (!reservation.itemId().equals(movement.itemId())
@@ -227,7 +227,7 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
     }
 
     private BigDecimal activeReserved(ItemId itemId, WarehouseId warehouseId) {
-        java.time.Instant now = java.time.clock.instant();
+        java.time.Instant now = clock.instant();
         return reservations.values().stream()
                 .filter(r -> r.itemId().equals(itemId) && r.warehouseId().equals(warehouseId))
                 .filter(r -> r.status() == ReservationStatus.ACTIVE)
