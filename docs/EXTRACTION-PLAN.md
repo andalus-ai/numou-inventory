@@ -1,7 +1,7 @@
 # Inventory Extraction Plan
 
 ## Status
-Destination repository bootstrap only. Source code and database history have not yet been moved. The source remains numou-supply-chain/inventory.
+Implementation migration is staged on `feat/extract-inventory-implementation`. The 54 non-POM source files are present byte-for-byte in the destination; the five Maven POMs are destination-adapted. The source remains authoritative until architecture boundary cleanup, standalone build, tests, consumer migration and data cutover are verified.
 
 ## Source-to-destination migration
 | Source area | Destination | Decision |
@@ -60,5 +60,13 @@ Destination repository bootstrap only. Source code and database history have not
 7. Verify transfer is one atomic transaction and both entries share a stable transfer identity.
 8. Distinguish on-hand, reserved, allocated, damaged, quarantined and in-transit stock.
 
+## Current migration evidence
+- Source subtree: 59 files.
+- Destination branch: all 59 source paths are represented; 54 non-POM files have identical Git blob content and five POMs are intentionally adapted to the destination reactor.
+- Both original Flyway migrations and all source tests are included.
+- Existing destination bootstrap files and contributor guidance are retained.
+- The copied implementation still contains legacy physical Warehouse/StorageLocation models and the `inventory_warehouses` table. These are compatibility debt, not an endorsement of Inventory owning WMS topology. A separate contract/schema migration is required before removing them.
+- The source subtree has not been deleted. No Maven build, unit tests, PostgreSQL integration tests, or consumer compatibility checks have been run in this environment.
+
 ## Next implementation milestone
-Migrate the complete source tree, including tests and SQL migrations, preserving history. Do not report this bootstrap as a completed extraction.
+Resolve the physical-location ownership boundary without breaking the current schema/API: define Warehouse-owned facility/location contracts, retain Inventory-side opaque identifiers, introduce a compatible adapter/schema migration, and add migration/consumer tests. Then run the standalone Maven reactor and PostgreSQL concurrency/tenant/idempotency suite. Do not report extraction complete until those gates pass.
