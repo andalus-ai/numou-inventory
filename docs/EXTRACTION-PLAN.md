@@ -1,17 +1,19 @@
 # Inventory Extraction Plan
 
 ## Status
-The standalone repository skeleton is established on `main`. The working branch `feat/complete-inventory-domain-extraction` now contains the complete inventory-domain source set currently present in `numou-supply-chain/inventory`: 24 production Java types and 5 domain tests. The source remains in Supply Chain; this is a copy-first extraction and not yet a cutover.
+The destination repository now contains a copy of all 59 files currently under `numou-supply-chain/inventory/`, including all four Maven modules, production sources, existing tests, adapter documentation, and both Flyway migrations. A source/destination tree comparison was used to confirm there are no remaining files from that source subtree missing in the destination.
 
-The destination's Maven reactor is scaffolded, but no Maven build or tests have been run in this environment. Treat dependency resolution, compilation and test status as unverified until CI proves them.
+This is a copy-first extraction only. The source remains unchanged and consumers have not been migrated. No Maven build, unit test suite, PostgreSQL integration test, or migration replay has been executed in this environment; compilation and runtime compatibility remain unverified.
+
+The extraction branch is `feat/complete-inventory-domain-extraction`; draft PR #1 tracks the work.
 
 ## Source-to-destination migration
 | Source area | Destination | Decision |
 |---|---|---|
-| inventory-domain | inventory-domain | Copy complete current domain source and tests; review ownership and dependencies before finalizing |
-| inventory-spi | inventory-spi | Migrate ports and preserve compatible contracts |
-| inventory-application | inventory-application | Migrate use cases; introduce transaction boundary where required |
-| inventory-adapter | inventory-adapter | Migrate persistence and test adapters with migration history |
+| inventory-domain | inventory-domain | All current domain types and tests copied |
+| inventory-spi | inventory-spi | All current ports, product integration contracts and tests copied |
+| inventory-application | inventory-application | Both current services and tests copied |
+| inventory-adapter | inventory-adapter | Memory/PostgreSQL adapters, tests, adapter README and Flyway V1/V2 copied |
 | Warehouse aggregate and facility topology | numou-warehouse | Transitional copies remain in Inventory for source compatibility; transfer ownership through compatible IDs/contracts |
 | StorageLocation hierarchy and physical bins | numou-warehouse | Transitional copies remain in Inventory; Inventory should ultimately retain location references only |
 | Stock movement ledger | Inventory | Canonical immutable stock history |
@@ -55,7 +57,7 @@ The destination's Maven reactor is scaffolded, but no Maven build or tests have 
 ## Known design risks
 1. Application services use Instant.now() directly; inject a Clock for deterministic tests.
 2. Legacy non-tenant service methods coexist with tenant-scoped facade; define one secure application boundary and migrate callers.
-3. SPI default methods throw UnsupportedOperationException; required capabilities should be explicit ports or adapter capability declarations.
+3. SPI default methods throw UnsupportedOperationException; required capabilities should be explicit ports or adapter capability declarations before publishing a stable SPI.
 4. Warehouse and StorageLocation models overlap Warehouse ownership and are transitional in this branch.
 5. Movement cost/currency needs explicit valuation policy and rounding semantics; do not infer accounting postings.
 6. Reservation expiry needs an explicit clock-driven, race-safe transition.
@@ -63,4 +65,4 @@ The destination's Maven reactor is scaffolded, but no Maven build or tests have 
 8. Distinguish on-hand, reserved, allocated, damaged, quarantined and in-transit stock.
 
 ## Next implementation milestone
-Complete SPI extraction, then application and adapters. Before calling the extraction complete, preserve and test Flyway migrations, verify Maven parent/dependency resolution, and build the standalone reactor. Keep the original Supply Chain inventory source until all consumers have migrated and rollback is proven.
+Run the standalone Maven reactor and resolve dependency/build issues, then audit and harden the copied application/SPI/adapter contracts. After tests pass, migrate Supply Chain consumers through a compatibility path. Do not delete the source or claim a production cutover until tenant isolation, concurrency, idempotency, migration replay and rollback are demonstrated.
