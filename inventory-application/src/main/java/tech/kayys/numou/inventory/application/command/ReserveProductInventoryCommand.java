@@ -7,6 +7,7 @@ import tech.kayys.numou.inventory.domain.inventory.WarehouseId;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Objects;
+import java.time.temporal.ChronoUnit;
 
 /**
  * Normalized stock reservation request from an external commerce/fulfillment host.
@@ -29,9 +30,14 @@ public record ReserveProductInventoryCommand(
         Objects.requireNonNull(warehouseId, "warehouseId is required");
         Objects.requireNonNull(quantity, "quantity is required");
         if (quantity.signum() <= 0) throw new IllegalArgumentException("quantity must be positive");
+        quantity = quantity.stripTrailingZeros();
+        if (quantity.scale() > 8) throw new IllegalArgumentException("quantity supports at most 8 decimal places");
         uom = required(uom, "uom");
+        if (uom.length() > 80) throw new IllegalArgumentException("uom exceeds 80 characters");
         sourceReference = required(sourceReference, "sourceReference");
+        if (sourceReference.length() > 500) throw new IllegalArgumentException("sourceReference exceeds 500 characters");
         Objects.requireNonNull(expiresAt, "expiresAt is required");
+        expiresAt = expiresAt.truncatedTo(ChronoUnit.MICROS);
         idempotencyKey = required(idempotencyKey, "idempotencyKey");
         if (idempotencyKey.length() > 200) throw new IllegalArgumentException("idempotencyKey exceeds 200 characters");
     }
