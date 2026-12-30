@@ -46,6 +46,8 @@ public final class TenantScopedInventoryService {
         service(tenantId).registerItem(Objects.requireNonNull(item, "Inventory item is required"));
     }
 
+    /** @deprecated Warehouse master data is managed by numou-warehouse. */
+    @Deprecated(forRemoval = false)
     public void registerWarehouse(String tenantId, Warehouse warehouse) {
         service(tenantId).registerWarehouse(Objects.requireNonNull(warehouse, "Warehouse is required"));
     }
