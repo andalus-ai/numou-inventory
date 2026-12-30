@@ -12,6 +12,10 @@ import java.util.List;
  */
 public interface InventoryRepository {
     void registerItem(InventoryItem item);
+    /** Returns the tenant-bound inventory item master; adapters must scope this lookup to their tenant. */
+    default InventoryItem findItem(ItemId itemId) {
+        throw new UnsupportedOperationException("This adapter does not implement inventory item lookup");
+    }
     void registerWarehouse(Warehouse warehouse);
     void saveMovement(InventoryMovement movement);
     default InventoryMovement saveMovementIdempotently(InventoryCommandKey key, InventoryMovement movement) {

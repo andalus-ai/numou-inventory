@@ -27,4 +27,6 @@ A purchase order is not a stock receipt. Inventory changes only from an accepted
 ## Extraction status
 The source implementation, tests, and Flyway V1/V2 migrations have been copied to the extraction branch. The five Maven POMs are adapted for the standalone destination reactor. This is an implementation migration milestone, not a completed cutover: Warehouse/StorageLocation compatibility models remain transitional, the source tree remains authoritative, and no Maven or PostgreSQL tests have yet been run. See docs/EXTRACTION-PLAN.md and docs/ARCHITECTURE.md.
 
+Product-linked checkout reservation integration is documented in [docs/PRODUCT-LINKED-RESERVATION-INTEGRATION.md](docs/PRODUCT-LINKED-RESERVATION-INTEGRATION.md). It validates canonical product-to-item links and UOM while requiring an explicit warehouse selection from the host/Warehouse composition.
+
 Read AGENTS.md before making changes. The Maven parent is the shared Numou Framework published by Numou Core.

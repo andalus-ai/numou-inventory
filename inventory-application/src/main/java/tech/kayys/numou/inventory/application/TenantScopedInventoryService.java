@@ -38,6 +38,10 @@ public final class TenantScopedInventoryService {
         this.clock = Objects.requireNonNull(clock, "Clock is required");
     }
 
+    public InventoryItem findItem(String tenantId, ItemId itemId) {
+        return service(tenantId).findItem(itemId);
+    }
+
     public void registerItem(String tenantId, InventoryItem item) {
         service(tenantId).registerItem(Objects.requireNonNull(item, "Inventory item is required"));
     }
