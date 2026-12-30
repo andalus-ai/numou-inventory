@@ -15,6 +15,27 @@ import static org.junit.jupiter.api.Assertions.*;
 class InMemoryInventoryRepositoryTest {
 
     @Test
+    void idempotency_rejects_retries_with_changed_unit_cost() {
+        var repository = new InMemoryInventoryRepository();
+        var itemId = ItemId.generate();
+        var warehouseId = WarehouseId.generate();
+        var key = new InventoryCommandKey("receiving", "receipt-valuation-1");
+        var original = new InventoryMovement(MovementId.generate(), itemId, warehouseId,
+                MovementType.RECEIPT, new BigDecimal("4"), new BigDecimal("5.00"),
+                "USD", "GRN-1", Instant.parse("2026-12-31T00:00:00Z"));
+        var changedValuation = new InventoryMovement(MovementId.generate(), itemId, warehouseId,
+                MovementType.RECEIPT, new BigDecimal("4"), new BigDecimal("6.00"),
+                "USD", "GRN-1", Instant.parse("2026-12-31T00:00:01Z"));
+
+        assertSame(original, repository.saveMovementIdempotently(key, original));
+        assertThrows(IllegalArgumentException.class,
+                () -> repository.saveMovementIdempotently(key, changedValuation));
+        assertEquals(1, repository.findByItemAndWarehouse(itemId, warehouseId).size());
+        assertEquals(new BigDecimal("5.00"),
+                repository.findByItemAndWarehouse(itemId, warehouseId).get(0).unitCost());
+    }
+
+    @Test
     void concurrent_conditional_issues_do_not_overdraw_stock() throws Exception {
         var repository = new InMemoryInventoryRepository();
         var itemId = ItemId.generate();
