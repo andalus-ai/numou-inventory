@@ -104,6 +104,51 @@ class InventoryReservationAvailabilityTest {
         assertEquals(2, repo.findByItem(item).size());
     }
 
+
+    @Test
+    void reservation_expiring_exactly_now_cannot_be_committed() {
+        Instant now = Instant.parse("2026-12-31T00:00:00Z");
+        var repo = new InMemoryInventoryRepository(java.time.Clock.fixed(now, java.time.ZoneOffset.UTC));
+        var item = ItemId.generate();
+        var warehouse = WarehouseId.generate();
+        repo.saveMovement(movement(item, warehouse, MovementType.RECEIPT, "5", "OPENING"));
+        var reservation = new InventoryReservation(ReservationId.generate(), "tenant-a", item, warehouse,
+                null, new BigDecimal("2"), "EA", ReservationStatus.ACTIVE, "EXPIRY-BOUNDARY",
+                now.minusSeconds(60), now, 1);
+        repo.reserveIfAvailable(reservation);
+
+        assertThrows(IllegalStateException.class, () -> repo.postReservedIssue(
+                reservation.id(), movement(item, warehouse, MovementType.ISSUE, "-2", "EXPIRED-ISSUE"),
+                new BigDecimal("2")));
+        assertEquals(ReservationStatus.ACTIVE, repo.findReservation(reservation.id()).status());
+        assertEquals(new BigDecimal("5"), balance(repo, item, warehouse).available());
+        assertEquals(1, repo.findByItem(item).size());
+    }
+
+    @Test
+    void idempotent_reserved_issue_replays_after_reservation_is_committed() {
+        Instant now = Instant.parse("2026-12-31T00:00:00Z");
+        var repo = new InMemoryInventoryRepository(java.time.Clock.fixed(now, java.time.ZoneOffset.UTC));
+        var item = ItemId.generate();
+        var warehouse = WarehouseId.generate();
+        repo.saveMovement(movement(item, warehouse, MovementType.RECEIPT, "5", "OPENING"));
+        var reservation = new InventoryReservation(ReservationId.generate(), "tenant-a", item, warehouse,
+                null, new BigDecimal("2"), "EA", ReservationStatus.ACTIVE, "IDEMPOTENT-ISSUE",
+                now.minusSeconds(60), now.plusSeconds(300), 1);
+        repo.reserveIfAvailable(reservation);
+        var key = new InventoryCommandKey("fulfillment", "issue-1");
+        var first = movement(item, warehouse, MovementType.ISSUE, "-2", "FULFILL-1");
+        var replayAttempt = movement(item, warehouse, MovementType.ISSUE, "-2", "FULFILL-1");
+
+        var posted = repo.postReservedIssue(key, reservation.id(), first, new BigDecimal("2"));
+        var replayed = repo.postReservedIssue(key, reservation.id(), replayAttempt, new BigDecimal("2"));
+
+        assertEquals(posted.id(), replayed.id());
+        assertEquals(ReservationStatus.COMMITTED, repo.findReservation(reservation.id()).status());
+        assertEquals(2, repo.findByItem(item).size());
+        assertEquals(new BigDecimal("3"), balance(repo, item, warehouse).onHand());
+    }
+
     private static boolean tryReserve(InMemoryInventoryRepository repo, ItemId item, WarehouseId warehouse,
                                       String reference, CountDownLatch start) throws InterruptedException {
         start.await();
