@@ -51,7 +51,7 @@ class InventoryReservationAvailabilityTest {
         repo.saveMovement(movement(item, warehouse, MovementType.RECEIPT, "5", "OPENING"));
         repo.reserveIfAvailable(InventoryReservation.create("tenant-a", item, warehouse,
                 new BigDecimal("4"), "EA", "ORDER-3", null));
-        assertThrows(IllegalStateException.class, () -> repo.reserveIfAvailable(
+        assertThrows(SecurityException.class, () -> repo.reserveIfAvailable(
                 InventoryReservation.create("tenant-b", item, warehouse, new BigDecimal("2"), "EA", "ORDER-4", null)));
     }
 
