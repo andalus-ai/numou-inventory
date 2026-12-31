@@ -145,7 +145,10 @@ class PostgresInventoryRepositoryTest {
                 expired.id(), movement(MovementType.ISSUE, new BigDecimal("-2"), "expired-issue"),
                 new BigDecimal("2")));
         assertEquals(ReservationStatus.ACTIVE, fixedClockRepository.findReservation(expired.id()).status());
-        assertEquals(1, fixedClockRepository.findByItem(item).size());
+        fixedClockRepository.postIssueIfAvailable(
+                movement(MovementType.ISSUE, new BigDecimal("-4"), "available-after-expiry"),
+                new BigDecimal("4"));
+        assertEquals(2, fixedClockRepository.findByItem(item).size());
     }
 
     @Test
