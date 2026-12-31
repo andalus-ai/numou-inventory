@@ -55,8 +55,8 @@ class PostgresInventoryOutboxTest {
                 outbox.lease("tenant-a", "worker-a", now, now.plusSeconds(30), 10);
 
         assertEquals(1, deliveries.size());
-        assertEquals(tenantEvent, deliveries.getFirst().event().eventId());
-        assertEquals(1, deliveries.getFirst().attemptCount());
+        assertEquals(tenantEvent, deliveries.get(0).event().eventId());
+        assertEquals(1, deliveries.get(0).attemptCount());
         assertTrue(outbox.lease("tenant-a", "worker-b", now, now.plusSeconds(30), 10).isEmpty());
     }
 
@@ -95,8 +95,8 @@ class PostgresInventoryOutboxTest {
                 outbox.lease("tenant-a", "worker-new", reclaimedAt, reclaimedAt.plusSeconds(30), 1);
 
         assertEquals(1, reclaimed.size());
-        assertEquals(eventId, reclaimed.getFirst().event().eventId());
-        assertEquals(2, reclaimed.getFirst().attemptCount());
+        assertEquals(eventId, reclaimed.get(0).event().eventId());
+        assertEquals(2, reclaimed.get(0).attemptCount());
         assertThrows(IllegalStateException.class,
                 () -> outbox.acknowledge("tenant-a", eventId, "worker-old", Instant.now()));
         outbox.acknowledge("tenant-a", eventId, "worker-new", Instant.now());
@@ -116,7 +116,7 @@ class PostgresInventoryOutboxTest {
         List<InventoryOutbox.Delivery> retried =
                 outbox.lease("tenant-a", "worker-b", due, due.plusSeconds(30), 1);
         assertEquals(1, retried.size());
-        assertEquals(2, retried.getFirst().attemptCount());
+        assertEquals(2, retried.get(0).attemptCount());
     }
 
     @Test
