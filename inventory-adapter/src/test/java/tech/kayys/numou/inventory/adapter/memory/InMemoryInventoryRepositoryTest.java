@@ -2,6 +2,7 @@ package tech.kayys.numou.inventory.adapter.memory;
 
 import org.junit.jupiter.api.Test;
 import tech.kayys.numou.inventory.domain.inventory.*;
+import tech.kayys.numou.inventory.domain.reservation.*;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -34,6 +35,34 @@ class InMemoryInventoryRepositoryTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void reservation_release_command_is_replayable_and_payload_bound() {
+        var repository = new InMemoryInventoryRepository();
+        var item = ItemId.generate();
+        var warehouse = WarehouseId.generate();
+        repository.saveMovement(movement(item, warehouse, MovementType.RECEIPT, new BigDecimal("10"), "OPEN"));
+        var first = reservation(item, warehouse, "line-1");
+        var second = reservation(item, warehouse, "line-2");
+        repository.reserveIfAvailable(first);
+        repository.reserveIfAvailable(second);
+
+        var key = new InventoryCommandKey("fulfillment:release", "release-1");
+        var released = repository.releaseReservationIfActive(key, first.id());
+        var replay = repository.releaseReservationIfActive(key, first.id());
+
+        assertEquals(ReservationStatus.RELEASED, released.status());
+        assertEquals(released.id(), replay.id());
+        assertEquals(released.version(), replay.version());
+        assertThrows(IllegalArgumentException.class,
+                () -> repository.releaseReservationIfActive(key, second.id()));
+    }
+
+    private static InventoryReservation reservation(ItemId item, WarehouseId warehouse, String source) {
+        Instant now = Instant.parse("2026-01-01T00:00:00Z");
+        return new InventoryReservation(ReservationId.generate(), "tenant-test", item, warehouse, null,
+                BigDecimal.ONE, "EA", ReservationStatus.ACTIVE, source, now, now.plusSeconds(600), 1);
     }
 
     @Test

@@ -64,6 +64,7 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
     private final Map<ReservationId, InventoryReservation> reservations = new HashMap<>();
     private final Map<InventoryCommandKey, ReservationId> reservedIssueReservations = new HashMap<>();
     private final Map<InventoryCommandKey, ReservationId> reservationCommands = new HashMap<>();
+    private final Map<InventoryCommandKey, ReservationId> reservationReleaseCommands = new HashMap<>();
 
     @Override
     public void registerItem(InventoryItem item) {
@@ -189,6 +190,23 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
         InventoryReservation reservation = reservations.get(id);
         if (reservation == null) throw new IllegalArgumentException("Unknown reservation: " + id.value());
         return reservation;
+    }
+
+    @Override
+    public synchronized InventoryReservation releaseReservationIfActive(InventoryCommandKey key, ReservationId id) {
+        if (key == null || id == null) throw new IllegalArgumentException("Release command key and reservation ID are required");
+        ReservationId prior = reservationReleaseCommands.get(key);
+        if (prior != null && !prior.equals(id)) {
+            throw new IllegalArgumentException("Idempotency key payload mismatch: reservation differs");
+        }
+        InventoryReservation current = findReservation(id);
+        if (current.status() == ReservationStatus.ACTIVE) {
+            current = updateReservation(current.release());
+        } else if (current.status() != ReservationStatus.RELEASED && current.status() != ReservationStatus.EXPIRED) {
+            throw new IllegalStateException("Cannot release reservation in state " + current.status());
+        }
+        reservationReleaseCommands.putIfAbsent(key, id);
+        return current;
     }
 
     @Override
