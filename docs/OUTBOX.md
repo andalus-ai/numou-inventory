@@ -18,7 +18,7 @@ The partial ready index supports polling without indexing already-published rows
 
 ## Relay contract
 
-`InventoryOutbox` defines tenant-scoped lease, acknowledge, and retry operations. PostgreSQL implementation must use short transactions and `FOR UPDATE SKIP LOCKED` to coordinate multiple workers. Acknowledge/retry must verify the lease owner so one worker cannot complete another worker's claim.
+`InventoryOutbox` defines tenant-scoped lease, acknowledge, and retry operations.  `PostgresInventoryOutbox` uses one atomic `UPDATE ... FROM` statement with a `FOR UPDATE SKIP LOCKED` candidate set to claim a bounded batch. Expired leases are reclaimable, and every query is tenant-scoped. Acknowledge requires the same worker and a lease that is still valid at the supplied publication time; retry requires the same worker and a lease that has not expired according to the database clock. Both operations fail closed when exactly one owned row is not updated. Retry clears the lease and records a bounded, control-character-sanitized diagnostic.
 
 ## Required write-side invariant
 
@@ -35,4 +35,4 @@ Event names and payloads are versioned contracts. Consumers must tolerate unknow
 
 ## Rollout status
 
-This change establishes the schema and SPI contract only. PostgreSQL relay implementation, same-transaction event insertion for every write path, retry/backoff policy, and integration tests are follow-up work. It is not yet a complete production outbox.
+The schema, SPI, PostgreSQL lease/acknowledge/retry adapter, and Testcontainers lifecycle tests are now present. The outbox is still not production-complete: inventory mutation paths do not yet append event rows in the same JDBC transaction, there is no publisher/transport integration, and retry backoff/dead-letter policy remains the responsibility of the hosting relay. Do not enable downstream integration until write-side atomicity and end-to-end delivery are implemented and verified.
