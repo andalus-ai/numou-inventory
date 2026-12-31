@@ -56,6 +56,38 @@ class InventoryReservationAvailabilityTest {
     }
 
     @Test
+    void explicit_repository_tenant_rejects_cross_tenant_reservation_and_command_replay() {
+        var repo = new InMemoryInventoryRepository("tenant-a");
+        var item = ItemId.generate();
+        var warehouse = WarehouseId.generate();
+        repo.saveMovement(movement(item, warehouse, MovementType.RECEIPT, "10", "OPENING"));
+        var key = new InventoryCommandKey("fulfillment.reserve", "same-key");
+        var tenantA = InventoryReservation.create("tenant-a", item, warehouse,
+                new BigDecimal("2"), "EA", "ORDER-A", null);
+        repo.reserveIfAvailable(key, tenantA);
+
+        var tenantB = InventoryReservation.create("tenant-b", item, warehouse,
+                new BigDecimal("2"), "EA", "ORDER-B", null);
+        assertThrows(SecurityException.class, () -> repo.reserveIfAvailable(key, tenantB));
+        assertThrows(SecurityException.class, () -> repo.reserveIfAvailable(tenantB));
+        assertEquals("tenant-a", repo.findReservationByCommandKey(key).orElseThrow().tenantId());
+        assertEquals(1, repo.findReservations(item, warehouse).size());
+    }
+
+    @Test
+    void legacy_repository_binds_to_first_reservation_tenant() {
+        var repo = new InMemoryInventoryRepository();
+        var item = ItemId.generate();
+        var warehouse = WarehouseId.generate();
+        repo.saveMovement(movement(item, warehouse, MovementType.RECEIPT, "10", "OPENING"));
+        repo.reserveIfAvailable(InventoryReservation.create("tenant-a", item, warehouse,
+                new BigDecimal("1"), "EA", "ORDER-A", null));
+
+        assertThrows(SecurityException.class, () -> repo.reserveIfAvailable(InventoryReservation.create(
+                "tenant-b", item, warehouse, new BigDecimal("1"), "EA", "ORDER-B", null)));
+    }
+
+    @Test
     void releasing_reservation_restores_availability_and_stale_transition_is_rejected() {
         var repo = new InMemoryInventoryRepository();
         var item = ItemId.generate(); var warehouse = WarehouseId.generate();
