@@ -25,6 +25,20 @@ class InMemoryInventoryRepositoryIdempotentReservedIssueTest {
     .map(InventoryMovement::quantity).reduce(BigDecimal.ZERO, BigDecimal::add));
   assertEquals(ReservationStatus.COMMITTED, repository.findReservation(reservation.id()).status());
  }
+ @Test void retryRejectsRequiredQuantityMismatchBeforeReturningPriorMovement() {
+  InMemoryInventoryRepository repository = new InMemoryInventoryRepository();
+  ItemId item = ItemId.of("item-2"); WarehouseId warehouse = WarehouseId.of("warehouse-2");
+  repository.saveMovement(new InventoryMovement(MovementId.generate(), item, warehouse, MovementType.RECEIPT,
+    new BigDecimal("5"), BigDecimal.ONE, "USD", "opening", Instant.now()));
+  InventoryReservation reservation = repository.reserveIfAvailable(InventoryReservation.create(
+    "tenant-a", item, warehouse, new BigDecimal("2"), "EA", "pick-2", null));
+  InventoryCommandKey key = new InventoryCommandKey("warehouse:work-2:line-1:issue-reserved", "command-2");
+  repository.postReservedIssue(key, reservation.id(), issue(item, warehouse, "pick-line-2", new BigDecimal("2")), new BigDecimal("2"));
+  assertThrows(IllegalArgumentException.class, () -> repository.postReservedIssue(key, reservation.id(),
+    issue(item, warehouse, "pick-line-2", new BigDecimal("2")), BigDecimal.ONE));
+  assertEquals(1, repository.findByItem(item).size());
+ }
+
  @Test void sameKeyCannotBeReusedForDifferentReservation() {
   InMemoryInventoryRepository repository = new InMemoryInventoryRepository();
   ItemId item = ItemId.of("item-1"); WarehouseId warehouse = WarehouseId.of("warehouse-1");
