@@ -129,6 +129,22 @@ class PostgresInventoryRepositoryTest {
         }
     }
 
+
+    @Test
+    void active_reservation_cannot_be_expired_before_its_deadline() {
+        Instant now = Instant.parse("2026-12-31T00:00:00Z");
+        PostgresInventoryRepository fixedClockRepository =
+                new PostgresInventoryRepository(dataSource, "tenant-test",
+                        java.time.Clock.fixed(now, java.time.ZoneOffset.UTC));
+        InventoryReservation active = new InventoryReservation(ReservationId.generate(), "tenant-test",
+                item, warehouse, null, new BigDecimal("2"), "EA", ReservationStatus.ACTIVE,
+                "premature-expiry", now.minusSeconds(60), now.plusSeconds(60), 1);
+        fixedClockRepository.reserveIfAvailable(active);
+
+        assertThrows(IllegalStateException.class, () -> fixedClockRepository.updateReservation(active.expire()));
+        assertEquals(ReservationStatus.ACTIVE, fixedClockRepository.findReservation(active.id()).status());
+    }
+
     private boolean reserveWithSharedKey(InventoryCommandKey key, ItemId requestedItem,
                                          WarehouseId requestedWarehouse, String source,
                                          CountDownLatch ready, CountDownLatch start) throws Exception {
