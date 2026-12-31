@@ -124,7 +124,6 @@ public final class PostgresInventoryOutbox implements InventoryOutbox {
             statement.setString(2, tenant);
             statement.setObject(3, eventId);
             statement.setString(4, worker);
-            statement.setTimestamp(5, Timestamp.from(publishedAt));
             requireSingleRow(statement.executeUpdate(), "acknowledge", eventId);
         } catch (SQLException exception) {
             throw persistenceFailure("acknowledge outbox event", exception);
