@@ -16,6 +16,9 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -55,6 +58,30 @@ class PostgresInventoryOutboxTest {
         assertEquals(tenantEvent, deliveries.getFirst().event().eventId());
         assertEquals(1, deliveries.getFirst().attemptCount());
         assertTrue(outbox.lease("tenant-a", "worker-b", now, now.plusSeconds(30), 10).isEmpty());
+    }
+
+    @Test
+    void concurrent_workers_claim_disjoint_events() throws Exception {
+        UUID firstEvent = insert("tenant-a", Instant.now().minusSeconds(10), Instant.now().minusSeconds(10));
+        UUID secondEvent = insert("tenant-a", Instant.now().minusSeconds(10), Instant.now().minusSeconds(10));
+        Instant now = Instant.now();
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        try {
+            Future<List<InventoryOutbox.Delivery>> first = workers.submit(
+                    () -> outbox.lease("tenant-a", "worker-a", now, now.plusSeconds(30), 1));
+            Future<List<InventoryOutbox.Delivery>> second = workers.submit(
+                    () -> outbox.lease("tenant-a", "worker-b", now, now.plusSeconds(30), 1));
+
+            List<InventoryOutbox.Delivery> firstBatch = first.get();
+            List<InventoryOutbox.Delivery> secondBatch = second.get();
+            assertEquals(1, firstBatch.size());
+            assertEquals(1, secondBatch.size());
+            assertNotEquals(firstBatch.get(0).event().eventId(), secondBatch.get(0).event().eventId());
+            assertTrue(List.of(firstEvent, secondEvent).contains(firstBatch.get(0).event().eventId()));
+            assertTrue(List.of(firstEvent, secondEvent).contains(secondBatch.get(0).event().eventId()));
+        } finally {
+            workers.shutdownNow();
+        }
     }
 
     @Test
