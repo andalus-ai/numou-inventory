@@ -121,8 +121,9 @@ class InventoryReservationAvailabilityTest {
                 reservation.id(), movement(item, warehouse, MovementType.ISSUE, "-2", "EXPIRED-ISSUE"),
                 new BigDecimal("2")));
         assertEquals(ReservationStatus.ACTIVE, repo.findReservation(reservation.id()).status());
-        assertEquals(new BigDecimal("5"), balance(repo, item, warehouse).available());
-        assertEquals(1, repo.findByItem(item).size());
+        repo.postIssueIfAvailable(movement(item, warehouse, MovementType.ISSUE, "-4", "AVAILABLE-AFTER-EXPIRY"),
+                new BigDecimal("4"));
+        assertEquals(2, repo.findByItem(item).size());
     }
 
     @Test
