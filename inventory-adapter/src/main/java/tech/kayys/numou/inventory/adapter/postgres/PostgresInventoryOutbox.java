@@ -58,8 +58,8 @@ public final class PostgresInventoryOutbox implements InventoryOutbox {
                        AND available_at <= ?
                        AND (lease_until IS NULL OR lease_until <= ?)
                      ORDER BY available_at, created_at, event_id
-                     FOR UPDATE SKIP LOCKED
                      LIMIT ?
+                     FOR UPDATE SKIP LOCKED
                 )
                 UPDATE inventory_outbox_events AS event
                    SET lease_owner = ?,
@@ -116,7 +116,7 @@ public final class PostgresInventoryOutbox implements InventoryOutbox {
                    AND event_id = ?
                    AND published_at IS NULL
                    AND lease_owner = ?
-                   AND lease_until > ?
+                   AND lease_until > CURRENT_TIMESTAMP
                 """;
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
