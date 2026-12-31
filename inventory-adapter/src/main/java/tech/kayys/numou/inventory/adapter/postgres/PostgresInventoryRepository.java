@@ -198,9 +198,11 @@ public final class PostgresInventoryRepository implements InventoryRepository {
             if(current.version()!=updated.version()-1)throw new IllegalStateException("Reservation version conflict");
             if(!sameReservationIdentity(current,updated))throw new IllegalArgumentException("Reservation identity and quantity are immutable");
             boolean valid=current.status()==ReservationStatus.ACTIVE
-                && (updated.status()==ReservationStatus.RELEASED||updated.status()==ReservationStatus.EXPIRED
-                    );
+                && (updated.status()==ReservationStatus.RELEASED||updated.status()==ReservationStatus.EXPIRED);
             if(!valid)throw new IllegalStateException("Invalid reservation transition "+current.status()+" -> "+updated.status());
+            if(updated.status()==ReservationStatus.EXPIRED
+                && (current.expiresAt()==null||current.expiresAt().isAfter(clock.instant())))
+                throw new IllegalStateException("Reservation has not reached its expiry time");
             try(PreparedStatement ps=c.prepareStatement("""
                 UPDATE inventory_reservations SET status=?,version=?
                 WHERE tenant_id=? AND reservation_id=? AND version=? AND status='ACTIVE'

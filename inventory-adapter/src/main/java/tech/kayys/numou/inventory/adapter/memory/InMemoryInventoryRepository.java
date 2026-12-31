@@ -229,6 +229,10 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
                 || (updated.status() != ReservationStatus.RELEASED && updated.status() != ReservationStatus.EXPIRED)) {
             throw new IllegalStateException("Only ACTIVE reservations may be released or expired through this operation");
         }
+        if (updated.status() == ReservationStatus.EXPIRED
+                && (current.expiresAt() == null || current.expiresAt().isAfter(clock.instant()))) {
+            throw new IllegalStateException("Reservation has not reached its expiry time");
+        }
         reservations.put(updated.id(), updated);
         return updated;
     }

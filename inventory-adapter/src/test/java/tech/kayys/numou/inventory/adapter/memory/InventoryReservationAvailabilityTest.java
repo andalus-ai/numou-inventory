@@ -136,6 +136,23 @@ class InventoryReservationAvailabilityTest {
         assertEquals(2, repo.findByItem(item).size());
     }
 
+
+    @Test
+    void active_reservation_cannot_be_expired_before_its_deadline() {
+        Instant now = Instant.parse("2026-12-31T00:00:00Z");
+        var repo = new InMemoryInventoryRepository(java.time.Clock.fixed(now, java.time.ZoneOffset.UTC));
+        var item = ItemId.generate();
+        var warehouse = WarehouseId.generate();
+        repo.saveMovement(movement(item, warehouse, MovementType.RECEIPT, "5", "OPENING"));
+        var reservation = new InventoryReservation(ReservationId.generate(), "tenant-a", item, warehouse,
+                null, new BigDecimal("2"), "EA", ReservationStatus.ACTIVE, "PREMATURE-EXPIRY",
+                now.minusSeconds(60), now.plusSeconds(60), 1);
+        repo.reserveIfAvailable(reservation);
+
+        assertThrows(IllegalStateException.class, () -> repo.updateReservation(reservation.expire()));
+        assertEquals(ReservationStatus.ACTIVE, repo.findReservation(reservation.id()).status());
+    }
+
     private static boolean tryReserve(InMemoryInventoryRepository repo, ItemId item, WarehouseId warehouse,
                                       String reference, CountDownLatch start) throws InterruptedException {
         start.await();
