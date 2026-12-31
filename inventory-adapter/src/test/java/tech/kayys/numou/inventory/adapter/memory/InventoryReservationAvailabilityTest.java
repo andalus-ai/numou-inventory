@@ -3,6 +3,7 @@ package tech.kayys.numou.inventory.adapter.memory;
 import org.junit.jupiter.api.Test;
 import tech.kayys.numou.inventory.domain.inventory.*;
 import tech.kayys.numou.inventory.domain.reservation.*;
+import tech.kayys.numou.inventory.domain.location.StorageLocationId;
 import java.math.BigDecimal;
 import java.time.Instant;
 import static org.junit.jupiter.api.Assertions.*;
@@ -102,6 +103,32 @@ class InventoryReservationAvailabilityTest {
                 movement(item, warehouse, MovementType.ISSUE, "-2", "FULFILL-ONCE"), new BigDecimal("2")));
         assertEquals(new BigDecimal("3"), balance(repo, item, warehouse).onHand());
         assertEquals(2, repo.findByItem(item).size());
+    }
+
+
+    @Test
+    void reservation_transition_rejects_changes_to_storage_location_or_expiry() {
+        var repo = new InMemoryInventoryRepository();
+        var item = ItemId.generate();
+        var warehouse = WarehouseId.generate();
+        repo.saveMovement(movement(item, warehouse, MovementType.RECEIPT, "5", "OPENING"));
+        var location = StorageLocationId.generate();
+        var expiresAt = Instant.now().plusSeconds(300);
+        var reservation = new InventoryReservation(ReservationId.generate(), "tenant-a", item, warehouse,
+                location, new BigDecimal("2"), "EA", ReservationStatus.ACTIVE, "ORDER-IDENTITY",
+                Instant.now(), expiresAt, 1);
+        repo.reserveIfAvailable(reservation);
+
+        var changedLocation = new InventoryReservation(reservation.id(), reservation.tenantId(), item, warehouse,
+                StorageLocationId.generate(), reservation.quantity(), reservation.uom(), ReservationStatus.RELEASED,
+                reservation.sourceReference(), reservation.createdAt(), expiresAt, 2);
+        var changedExpiry = new InventoryReservation(reservation.id(), reservation.tenantId(), item, warehouse,
+                location, reservation.quantity(), reservation.uom(), ReservationStatus.RELEASED,
+                reservation.sourceReference(), reservation.createdAt(), expiresAt.plusSeconds(60), 2);
+
+        assertThrows(IllegalArgumentException.class, () -> repo.updateReservation(changedLocation));
+        assertThrows(IllegalArgumentException.class, () -> repo.updateReservation(changedExpiry));
+        assertEquals(ReservationStatus.ACTIVE, repo.findReservation(reservation.id()).status());
     }
 
     private static boolean tryReserve(InMemoryInventoryRepository repo, ItemId item, WarehouseId warehouse,
