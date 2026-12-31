@@ -44,6 +44,10 @@ public interface InventoryRepository {
     default InventoryReservation findReservation(ReservationId id) {
         throw new UnsupportedOperationException("This adapter does not implement reservations");
     }
+    /** Atomically releases a reservation and records a tenant-scoped idempotency receipt. */
+    default InventoryReservation releaseReservationIfActive(InventoryCommandKey key, ReservationId reservationId) {
+        throw new UnsupportedOperationException("This adapter does not implement idempotent reservation release");
+    }
     default InventoryReservation updateReservation(InventoryReservation reservation) {
         throw new UnsupportedOperationException("This adapter does not implement reservations");
     }
