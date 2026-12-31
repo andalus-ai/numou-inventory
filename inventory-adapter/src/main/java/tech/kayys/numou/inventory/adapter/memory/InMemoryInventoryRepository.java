@@ -13,18 +13,49 @@ import java.util.HashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Single-process reference adapter. Synchronization here does not provide
- * cross-process or durable database transaction guarantees.
+ * Single-process, single-tenant reference adapter. Use one repository instance per
+ * tenant; never share an instance across tenant request scopes. The legacy constructors
+ * bind to the first reservation tenant they accept. Prefer the explicit tenant constructor
+ * so the boundary is established before any operation is executed.
+ *
+ * Synchronization does not provide cross-process or durable database transaction guarantees.
  */
 public final class InMemoryInventoryRepository implements InventoryRepository {
     private final Clock clock;
+    private String tenantId;
 
     public InMemoryInventoryRepository() {
-        this(Clock.systemUTC());
+        this(null, Clock.systemUTC());
     }
 
     public InMemoryInventoryRepository(Clock clock) {
+        this(null, clock);
+    }
+
+    public InMemoryInventoryRepository(String tenantId) {
+        this(tenantId, Clock.systemUTC());
+    }
+
+    public InMemoryInventoryRepository(String tenantId, Clock clock) {
         this.clock = java.util.Objects.requireNonNull(clock, "Clock is required");
+        this.tenantId = tenantId == null ? null : normalizeTenantId(tenantId);
+    }
+
+    private static String normalizeTenantId(String tenantId) {
+        String normalized = java.util.Objects.requireNonNull(tenantId, "Tenant is required").trim();
+        if (normalized.isBlank() || normalized.length() > 80) {
+            throw new IllegalArgumentException("Tenant must contain 1..80 characters");
+        }
+        return normalized;
+    }
+
+    private void requireTenant(String candidateTenantId) {
+        String candidate = normalizeTenantId(candidateTenantId);
+        if (tenantId == null) {
+            tenantId = candidate;
+        } else if (!tenantId.equals(candidate)) {
+            throw new SecurityException("Reservation tenant does not match in-memory repository tenant");
+        }
     }
     private final ConcurrentHashMap<ItemId, InventoryItem> items = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<WarehouseId, Warehouse> warehouses = new ConcurrentHashMap<>();
@@ -102,6 +133,7 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
         if (reservation == null || reservation.status() != ReservationStatus.ACTIVE) {
             throw new IllegalArgumentException("An active reservation is required");
         }
+        requireTenant(reservation.tenantId());
         if (reservations.containsKey(reservation.id())) {
             throw new IllegalArgumentException("Reservation already exists: " + reservation.id().value());
         }
@@ -119,6 +151,7 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
     @Override
     public synchronized InventoryReservation reserveIfAvailable(InventoryCommandKey key, InventoryReservation reservation) {
         if (key == null || reservation == null) throw new IllegalArgumentException("Command key and reservation are required");
+        requireTenant(reservation.tenantId());
         ReservationId existingId = reservationCommands.get(key);
         if (existingId != null) {
             InventoryReservation existing = reservations.get(existingId);
@@ -157,6 +190,7 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
 
     @Override
     public synchronized InventoryReservation updateReservation(InventoryReservation updated) {
+        requireTenant(updated.tenantId());
         InventoryReservation current = reservations.get(updated.id());
         if (current == null) throw new IllegalArgumentException("Unknown reservation: " + updated.id().value());
         if (current.version() != updated.version() - 1) {
