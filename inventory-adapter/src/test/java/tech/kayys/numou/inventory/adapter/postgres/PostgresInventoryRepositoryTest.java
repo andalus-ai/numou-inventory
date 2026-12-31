@@ -9,6 +9,7 @@ import org.flywaydb.core.Flyway;
 import org.postgresql.ds.PGSimpleDataSource;
 import tech.kayys.numou.inventory.domain.inventory.*;
 import tech.kayys.numou.inventory.domain.reservation.*;
+import tech.kayys.numou.inventory.domain.location.StorageLocationId;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
@@ -127,6 +128,29 @@ class PostgresInventoryRepositoryTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+
+    @Test
+    void reservation_transition_rejects_changes_to_storage_location_or_expiry() {
+        Instant createdAt = Instant.now();
+        Instant expiresAt = createdAt.plusSeconds(300);
+        StorageLocationId location = StorageLocationId.generate();
+        InventoryReservation original = new InventoryReservation(ReservationId.generate(), "tenant-test",
+                item, warehouse, location, new BigDecimal("2"), "EA", ReservationStatus.ACTIVE,
+                "identity-check", createdAt, expiresAt, 1);
+        repository.reserveIfAvailable(original);
+
+        InventoryReservation changedLocation = new InventoryReservation(original.id(), original.tenantId(),
+                item, warehouse, StorageLocationId.generate(), original.quantity(), original.uom(),
+                ReservationStatus.RELEASED, original.sourceReference(), createdAt, expiresAt, 2);
+        InventoryReservation changedExpiry = new InventoryReservation(original.id(), original.tenantId(),
+                item, warehouse, location, original.quantity(), original.uom(), ReservationStatus.RELEASED,
+                original.sourceReference(), createdAt, expiresAt.plusSeconds(60), 2);
+
+        assertThrows(IllegalArgumentException.class, () -> repository.updateReservation(changedLocation));
+        assertThrows(IllegalArgumentException.class, () -> repository.updateReservation(changedExpiry));
+        assertEquals(ReservationStatus.ACTIVE, repository.findReservation(original.id()).status());
     }
 
     private boolean reserveWithSharedKey(InventoryCommandKey key, ItemId requestedItem,
