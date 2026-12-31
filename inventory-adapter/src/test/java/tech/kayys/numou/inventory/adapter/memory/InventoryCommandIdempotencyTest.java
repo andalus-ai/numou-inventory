@@ -42,6 +42,54 @@ class InventoryCommandIdempotencyTest {
     }
 
     @Test
+    void same_key_with_changed_unit_cost_is_rejected() {
+        var repository = new InMemoryInventoryRepository();
+        var item = ItemId.generate();
+        var warehouse = WarehouseId.generate();
+        var key = new InventoryCommandKey("tenant-1", "receipt-valuation");
+        repository.saveMovementIdempotently(key, new InventoryMovement(MovementId.generate(), item, warehouse,
+                MovementType.RECEIPT, new BigDecimal("5"), new BigDecimal("2.00"), "USD", "RCV-V", Instant.now()));
+        assertThrows(IllegalArgumentException.class, () -> repository.saveMovementIdempotently(key,
+                new InventoryMovement(MovementId.generate(), item, warehouse, MovementType.RECEIPT,
+                        new BigDecimal("5"), new BigDecimal("3.00"), "USD", "RCV-V", Instant.now())));
+        assertEquals(1, repository.findByItem(item).size());
+    }
+
+    @Test
+    void issue_retry_rejects_required_quantity_that_does_not_match_movement() {
+        var repository = new InMemoryInventoryRepository();
+        var item = ItemId.generate();
+        var warehouse = WarehouseId.generate();
+        repository.saveMovement(movement(item, warehouse, MovementType.RECEIPT, new BigDecimal("5"), "OPENING"));
+        var key = new InventoryCommandKey("tenant-1", "issue-qty");
+        repository.postIssueIfAvailable(key, movement(item, warehouse, MovementType.ISSUE, new BigDecimal("-2"), "ISSUE-1"), new BigDecimal("2"));
+        assertThrows(IllegalArgumentException.class, () -> repository.postIssueIfAvailable(key,
+                movement(item, warehouse, MovementType.ISSUE, new BigDecimal("-2"), "ISSUE-1"), new BigDecimal("1")));
+        assertEquals(new BigDecimal("3"), repository.findByItemAndWarehouse(item, warehouse).stream()
+                .map(InventoryMovement::quantity).reduce(BigDecimal.ZERO, BigDecimal::add));
+    }
+
+    @Test
+    void transfer_retry_validates_quantity_and_valuation_before_replay() {
+        var repository = new InMemoryInventoryRepository();
+        var item = ItemId.generate();
+        var from = WarehouseId.generate();
+        var to = WarehouseId.generate();
+        repository.saveMovement(movement(item, from, MovementType.RECEIPT, new BigDecimal("8"), "OPENING"));
+        var key = new InventoryCommandKey("tenant-1", "transfer-validation");
+        repository.postTransferIfAvailable(key, movement(item, from, MovementType.ISSUE, new BigDecimal("-3"), "TRF-OUT"),
+                movement(item, to, MovementType.RECEIPT, new BigDecimal("3"), "TRF-IN"), new BigDecimal("3"));
+        assertThrows(IllegalArgumentException.class, () -> repository.postTransferIfAvailable(key,
+                movement(item, from, MovementType.ISSUE, new BigDecimal("-3"), "TRF-OUT"),
+                movement(item, to, MovementType.RECEIPT, new BigDecimal("3"), "TRF-IN"), new BigDecimal("2")));
+        assertThrows(IllegalArgumentException.class, () -> repository.postTransferIfAvailable(key,
+                movement(item, from, MovementType.ISSUE, new BigDecimal("-3"), "TRF-OUT"),
+                new InventoryMovement(MovementId.generate(), item, to, MovementType.RECEIPT, new BigDecimal("3"),
+                        new BigDecimal("9"), "USD", "TRF-IN", Instant.now()), new BigDecimal("3")));
+        assertEquals(3, repository.findByItem(item).size());
+    }
+
+    @Test
     void transfer_replay_does_not_append_second_pair() {
         var repository = new InMemoryInventoryRepository();
         var item = ItemId.generate();
