@@ -35,6 +35,8 @@ public final class InventoryService {
         return Objects.requireNonNull(repository.findItem(Objects.requireNonNull(itemId, "itemId is required")),
                 "Inventory item was not found");
     }
+    /** @deprecated Warehouse master data is managed by numou-warehouse. */
+    @Deprecated(forRemoval = false)
     public void registerWarehouse(Warehouse wh) { repository.registerWarehouse(wh); }
 
     /** Idempotent receipt; key must remain stable across retries. */

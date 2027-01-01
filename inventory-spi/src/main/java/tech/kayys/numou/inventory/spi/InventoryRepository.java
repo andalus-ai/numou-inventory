@@ -16,6 +16,8 @@ public interface InventoryRepository {
     default InventoryItem findItem(ItemId itemId) {
         throw new UnsupportedOperationException("This adapter does not implement inventory item lookup");
     }
+    /** @deprecated Warehouse master data is managed by numou-warehouse; keep only opaque IDs in Inventory. */
+    @Deprecated(forRemoval = false)
     void registerWarehouse(Warehouse warehouse);
     void saveMovement(InventoryMovement movement);
     default InventoryMovement saveMovementIdempotently(InventoryCommandKey key, InventoryMovement movement) {
