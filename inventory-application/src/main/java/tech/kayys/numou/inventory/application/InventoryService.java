@@ -31,6 +31,12 @@ public final class InventoryService {
     }
 
     public void registerItem(InventoryItem item) { repository.registerItem(item); }
+    public InventoryItem findItem(ItemId itemId) {
+        return Objects.requireNonNull(repository.findItem(Objects.requireNonNull(itemId, "itemId is required")),
+                "Inventory item was not found");
+    }
+    /** @deprecated Warehouse master data is managed by numou-warehouse. */
+    @Deprecated(forRemoval = false)
     public void registerWarehouse(Warehouse wh) { repository.registerWarehouse(wh); }
 
     /** Idempotent receipt; key must remain stable across retries. */
@@ -147,6 +153,13 @@ public final class InventoryService {
         if (current.status() == ReservationStatus.RELEASED || current.status() == ReservationStatus.EXPIRED) return current;
         if (current.status() != ReservationStatus.ACTIVE) throw new IllegalStateException("Cannot release reservation in state " + current.status());
         return repository.updateReservation(current.release());
+    }
+
+    /** Idempotent release command; the key is tenant-scoped by the facade and bound to this reservation ID. */
+    public InventoryReservation releaseReservationIfActive(String tenantId, InventoryCommandKey key, ReservationId id) {
+        reservationForTenant(tenantId, id);
+        Objects.requireNonNull(key, "Command key is required");
+        return repository.releaseReservationIfActive(key, id);
     }
 
     public InventoryReservation findReservation(String tenantId, ReservationId id) { return reservationForTenant(tenantId, id); }

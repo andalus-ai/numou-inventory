@@ -59,6 +59,27 @@ public final class PostgresInventoryRepository implements InventoryRepository {
     }
 
     @Override
+    public InventoryItem findItem(ItemId itemId) {
+        Objects.requireNonNull(itemId, "itemId is required");
+        return tx(c -> {
+            try (PreparedStatement ps = c.prepareStatement("""
+                    SELECT item_id, sku, name, valuation_method, tracking_method, uom
+                      FROM inventory_items
+                     WHERE tenant_id = ? AND item_id = ?
+                    """)) {
+                ps.setString(1, tenantId);
+                ps.setString(2, itemId.value());
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) throw new IllegalArgumentException("Unknown inventory item: " + itemId.value());
+                    return new InventoryItem(ItemId.of(rs.getString("item_id")), rs.getString("sku"),
+                            rs.getString("name"), ValuationMethod.valueOf(rs.getString("valuation_method")),
+                            TrackingMethod.valueOf(rs.getString("tracking_method")), rs.getString("uom"));
+                }
+            }
+        });
+    }
+
+    @Override
     public void registerWarehouse(Warehouse w) {
         Objects.requireNonNull(w);
         tx(c -> {
@@ -177,9 +198,11 @@ public final class PostgresInventoryRepository implements InventoryRepository {
             if(current.version()!=updated.version()-1)throw new IllegalStateException("Reservation version conflict");
             if(!sameReservationIdentity(current,updated))throw new IllegalArgumentException("Reservation identity and quantity are immutable");
             boolean valid=current.status()==ReservationStatus.ACTIVE
-                && (updated.status()==ReservationStatus.RELEASED||updated.status()==ReservationStatus.EXPIRED
-                    );
+                && (updated.status()==ReservationStatus.RELEASED||updated.status()==ReservationStatus.EXPIRED);
             if(!valid)throw new IllegalStateException("Invalid reservation transition "+current.status()+" -> "+updated.status());
+            if(updated.status()==ReservationStatus.EXPIRED
+                && (current.expiresAt()==null||current.expiresAt().isAfter(clock.instant())))
+                throw new IllegalStateException("Reservation has not reached its expiry time");
             try(PreparedStatement ps=c.prepareStatement("""
                 UPDATE inventory_reservations SET status=?,version=?
                 WHERE tenant_id=? AND reservation_id=? AND version=? AND status='ACTIVE'
@@ -189,6 +212,72 @@ public final class PostgresInventoryRepository implements InventoryRepository {
                 if(ps.executeUpdate()!=1)throw new IllegalStateException("Reservation version conflict");
             }
             return updated;
+        });
+    }
+
+    @Override public InventoryReservation releaseReservationIfActive(InventoryCommandKey key, ReservationId id) {
+        Objects.requireNonNull(key, "Command key is required");
+        Objects.requireNonNull(id, "Reservation ID is required");
+        return tx(c -> {
+            lockCommand(c, key);
+            String fp = fingerprint("RESERVATION_RELEASE|" + id.value());
+            try (PreparedStatement ps = c.prepareStatement("""
+                    SELECT payload_fingerprint, reservation_id
+                      FROM inventory_reservation_release_commands
+                     WHERE tenant_id=? AND command_scope=? AND command_key=?
+                     FOR UPDATE
+                    """)) {
+                ps.setString(1, tenantId);
+                ps.setString(2, key.scope());
+                ps.setString(3, key.key());
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        if (!fp.equals(rs.getString("payload_fingerprint"))
+                                || !id.value().equals(rs.getString("reservation_id"))) {
+                            throw new IllegalArgumentException("Idempotency key payload mismatch");
+                        }
+                        return selectReservation(c, id, true);
+                    }
+                }
+            }
+
+            InventoryReservation candidate = selectReservation(c, id, false);
+            lockStock(c, candidate.itemId(), candidate.warehouseId());
+            InventoryReservation current = selectReservation(c, id, true);
+            InventoryReservation result;
+            if (current.status() == ReservationStatus.ACTIVE) {
+                result = current.release();
+                try (PreparedStatement ps = c.prepareStatement("""
+                        UPDATE inventory_reservations SET status=?, version=?
+                         WHERE tenant_id=? AND reservation_id=? AND version=? AND status='ACTIVE'
+                        """)) {
+                    ps.setString(1, result.status().name());
+                    ps.setInt(2, result.version());
+                    ps.setString(3, tenantId);
+                    ps.setString(4, id.value());
+                    ps.setInt(5, current.version());
+                    if (ps.executeUpdate() != 1) throw new IllegalStateException("Reservation version conflict");
+                }
+            } else if (current.status() == ReservationStatus.RELEASED
+                    || current.status() == ReservationStatus.EXPIRED) {
+                result = current;
+            } else {
+                throw new IllegalStateException("Cannot release reservation in state " + current.status());
+            }
+
+            try (PreparedStatement ps = c.prepareStatement("""
+                    INSERT INTO inventory_reservation_release_commands
+                        (tenant_id, command_scope, command_key, payload_fingerprint, reservation_id)
+                    VALUES (?, ?, ?, ?, ?)
+                    """)) {
+                ps.setString(1, tenantId);
+                ps.setString(2, key.scope());
+                ps.setString(3, key.key());
+                ps.setString(4, fp);
+                ps.setString(5, id.value());
+                ps.executeUpdate();
+            }
+            return result;
         });
     }
 
@@ -381,6 +470,7 @@ public final class PostgresInventoryRepository implements InventoryRepository {
     }
     private static boolean sameReservationIdentity(InventoryReservation a,InventoryReservation b) {
         return a.tenantId().equals(b.tenantId())&&a.itemId().equals(b.itemId())&&a.warehouseId().equals(b.warehouseId())
+            &&Objects.equals(a.storageLocationId(),b.storageLocationId())
             &&a.quantity().compareTo(b.quantity())==0&&a.uom().equals(b.uom())&&a.sourceReference().equals(b.sourceReference())
             &&Objects.equals(a.expiresAt(),b.expiresAt());
     }

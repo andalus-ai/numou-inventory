@@ -12,6 +12,12 @@ import java.util.List;
  */
 public interface InventoryRepository {
     void registerItem(InventoryItem item);
+    /** Returns the tenant-bound inventory item master; adapters must scope this lookup to their tenant. */
+    default InventoryItem findItem(ItemId itemId) {
+        throw new UnsupportedOperationException("This adapter does not implement inventory item lookup");
+    }
+    /** @deprecated Warehouse master data is managed by numou-warehouse; keep only opaque IDs in Inventory. */
+    @Deprecated(forRemoval = false)
     void registerWarehouse(Warehouse warehouse);
     void saveMovement(InventoryMovement movement);
     default InventoryMovement saveMovementIdempotently(InventoryCommandKey key, InventoryMovement movement) {
@@ -39,6 +45,10 @@ public interface InventoryRepository {
     }
     default InventoryReservation findReservation(ReservationId id) {
         throw new UnsupportedOperationException("This adapter does not implement reservations");
+    }
+    /** Atomically releases a reservation and records a tenant-scoped idempotency receipt. */
+    default InventoryReservation releaseReservationIfActive(InventoryCommandKey key, ReservationId reservationId) {
+        throw new UnsupportedOperationException("This adapter does not implement idempotent reservation release");
     }
     default InventoryReservation updateReservation(InventoryReservation reservation) {
         throw new UnsupportedOperationException("This adapter does not implement reservations");

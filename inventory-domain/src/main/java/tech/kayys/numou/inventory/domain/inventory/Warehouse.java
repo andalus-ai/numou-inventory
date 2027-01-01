@@ -8,7 +8,10 @@ import java.util.Objects;
 /** 
  * Physical or logical storage warehouse facility.
  * Retains backward-compatible constructor for (id, code, name, location).
+ * @deprecated Physical warehouse master data is owned by {@code numou-warehouse}.
+ *             Inventory should retain only {@link WarehouseId} references.
  */
+@Deprecated(forRemoval = false)
 public record Warehouse(
         WarehouseId id, 
         String code, 
