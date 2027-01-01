@@ -43,9 +43,22 @@ inventory-application ───────────────────�
 - Product identity link contracts and persistence.
 - Existing Flyway V1/V2 history and source tests.
 
-## Known compatibility debt
+## Warehouse boundary and compatibility migration
 
-The migrated source still includes a `Warehouse` aggregate, physical `StorageLocation` hierarchy, `registerWarehouse` operations, and an `inventory_warehouses` table. These were retained to avoid silently breaking the existing API/schema during extraction. They are transitional compatibility surfaces, not the target ownership model. Inventory must ultimately retain opaque Warehouse/location identifiers and consume Warehouse-owned contracts. Any schema ownership transfer requires an expand/migrate/contract plan.
+Warehouse is a separate bounded context and owns warehouse master data, facilities, sites, physical topology, bins, and physical execution. Inventory owns stock ledger identity, movements, balances, reservations, and inventory policy.
+
+The existing `Warehouse` aggregate and `StorageLocation` hierarchy are retained only as deprecated compatibility models. The `registerWarehouse` operations on the Inventory application service and repository port are also deprecated. They remain callable during consumer migration; they are not the intended integration contract.
+
+Inventory keeps `WarehouseId` and optional `StorageLocationId` as opaque external references. These identifiers may be stored on movements, stock locks, and reservations because Inventory must partition stock by physical custody/placement. Inventory must not create, rename, validate hierarchy, or otherwise become authoritative for the referenced Warehouse/location records. In particular, it must not import Warehouse domain aggregates or share persistence tables with the Warehouse service.
+
+### Expand / migrate / contract sequence
+
+1. **Expand:** Keep the current ID columns and `inventory_warehouses` table unchanged. Publish Warehouse-owned APIs/events that provide stable tenant-scoped warehouse and location identifiers. No destructive migration is allowed in this phase.
+2. **Migrate:** Move warehouse master-data writes and reads to `numou-warehouse`. Update every Supply Chain, Warehouse, and application consumer to use the Warehouse contract, passing only opaque IDs into Inventory commands. Reconcile existing `inventory_warehouses` rows against Warehouse-owned records per tenant.
+3. **Observe:** Verify no consumer calls Inventory `registerWarehouse`; compare per-tenant ID mappings and confirm stock movements/reservations resolve to valid Warehouse-owned identifiers. Keep compatibility reads available while discrepancies are resolved.
+4. **Contract:** In a separately reviewed release, remove deprecated registration APIs and the legacy `Warehouse` aggregate. Drop `inventory_warehouses` only after consumer migration, reconciliation, rollback planning, and production evidence are complete. Keep opaque ID value objects and persisted ID columns.
+
+The current extraction does not yet implement this cutover. Deprecation is an explicit migration signal, not proof that consumers have migrated.
 
 ## Correctness constraints
 
@@ -61,3 +74,8 @@ The migrated source still includes a `Warehouse` aggregate, physical `StorageLoc
 ## Verification status
 
 The source implementation and tests are copied, but this PR does not claim a successful standalone Maven build or PostgreSQL integration run. Those checks must be run in CI before merge.
+
+
+## Transactional outbox rollout
+
+The V4 outbox schema and `InventoryOutbox` SPI are introduced as a staged foundation. See [OUTBOX.md](OUTBOX.md) for delivery guarantees and rollout requirements. This is not production-complete until all stock mutation paths append versioned events on the same JDBC transaction and a PostgreSQL relay implements lease/acknowledge/retry with multi-worker integration tests.

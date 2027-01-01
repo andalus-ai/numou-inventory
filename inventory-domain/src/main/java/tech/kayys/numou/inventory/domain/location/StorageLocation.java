@@ -5,8 +5,10 @@ import tech.kayys.numou.inventory.domain.inventory.WarehouseId;
 import java.util.Objects;
 
 /**
- * Hierarchical storage location inside a warehouse (aisle, rack, bin, staging area).
+ * @deprecated Physical location topology is owned by {@code numou-warehouse}.
+ *             Inventory may retain {@link StorageLocationId} as an opaque placement reference.
  */
+@Deprecated(forRemoval = false)
 public record StorageLocation(
         StorageLocationId id,
         WarehouseId warehouseId,

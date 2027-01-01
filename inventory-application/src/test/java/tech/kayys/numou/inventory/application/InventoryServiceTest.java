@@ -30,6 +30,10 @@ class InventoryServiceTest {
                 BigDecimal.ONE, new BigDecimal("2.00"), "IDR", "CLOCK-TEST");
 
         assertEquals(fixedInstant, movement.occurredAt());
+
+        InventoryReservation reservation = service.reserve("tenant-clock", ItemId.generate(), WarehouseId.generate(),
+                BigDecimal.ONE, "PCS", "CLOCK-RESERVATION", null);
+        assertEquals(fixedInstant, reservation.createdAt());
     }
 
     @Test
@@ -128,6 +132,7 @@ class InventoryServiceTest {
 
         @Override public void registerItem(InventoryItem item) {}
         @Override public void registerWarehouse(Warehouse warehouse) {}
+        @Override public InventoryReservation reserveIfAvailable(InventoryReservation reservation) { return reservation; }
 
         @Override
         public synchronized void saveMovement(InventoryMovement movement) {

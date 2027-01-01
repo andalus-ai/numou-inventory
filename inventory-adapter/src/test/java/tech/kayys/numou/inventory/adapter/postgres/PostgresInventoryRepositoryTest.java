@@ -9,6 +9,7 @@ import org.flywaydb.core.Flyway;
 import org.postgresql.ds.PGSimpleDataSource;
 import tech.kayys.numou.inventory.domain.inventory.*;
 import tech.kayys.numou.inventory.domain.reservation.*;
+import tech.kayys.numou.inventory.domain.location.StorageLocationId;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
@@ -63,6 +64,22 @@ class PostgresInventoryRepositoryTest {
         assertEquals(created.id(), repository.findReservationByCommandKey(key).orElseThrow().id());
         assertThrows(IllegalArgumentException.class, () -> repository.reserveIfAvailable(key,
                 reservation(new BigDecimal("4"), "order-line-1")));
+    }
+
+    @Test
+    void release_command_replay_is_atomic_and_payload_bound() {
+        InventoryReservation first = repository.reserveIfAvailable(reservation(BigDecimal.ONE, "release-line-1"));
+        InventoryReservation second = repository.reserveIfAvailable(reservation(BigDecimal.ONE, "release-line-2"));
+        InventoryCommandKey key = new InventoryCommandKey("fulfillment:release", "release-command-1");
+
+        InventoryReservation released = repository.releaseReservationIfActive(key, first.id());
+        InventoryReservation replay = repository.releaseReservationIfActive(key, first.id());
+
+        assertEquals(ReservationStatus.RELEASED, released.status());
+        assertEquals(released.id(), replay.id());
+        assertEquals(released.version(), replay.version());
+        assertThrows(IllegalArgumentException.class,
+                () -> repository.releaseReservationIfActive(key, second.id()));
     }
 
     @Test
@@ -127,6 +144,69 @@ class PostgresInventoryRepositoryTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+
+    @Test
+    void reservation_transition_rejects_changes_to_storage_location_or_expiry() {
+        Instant createdAt = Instant.now();
+        Instant expiresAt = createdAt.plusSeconds(300);
+        StorageLocationId location = StorageLocationId.generate();
+        InventoryReservation original = new InventoryReservation(ReservationId.generate(), "tenant-test",
+                item, warehouse, location, new BigDecimal("2"), "EA", ReservationStatus.ACTIVE,
+                "identity-check", createdAt, expiresAt, 1);
+        repository.reserveIfAvailable(original);
+
+        InventoryReservation changedLocation = new InventoryReservation(original.id(), original.tenantId(),
+                item, warehouse, StorageLocationId.generate(), original.quantity(), original.uom(),
+                ReservationStatus.RELEASED, original.sourceReference(), createdAt, expiresAt, 2);
+        InventoryReservation changedExpiry = new InventoryReservation(original.id(), original.tenantId(),
+                item, warehouse, location, original.quantity(), original.uom(), ReservationStatus.RELEASED,
+                original.sourceReference(), createdAt, expiresAt.plusSeconds(60), 2);
+
+        assertThrows(IllegalArgumentException.class, () -> repository.updateReservation(changedLocation));
+        assertThrows(IllegalArgumentException.class, () -> repository.updateReservation(changedExpiry));
+        assertEquals(ReservationStatus.ACTIVE, repository.findReservation(original.id()).status());
+    void reservation_expiring_exactly_now_cannot_be_committed() {
+        Instant now = Instant.parse("2026-12-31T00:00:00Z");
+        PostgresInventoryRepository fixedClockRepository =
+                new PostgresInventoryRepository(dataSource, "tenant-test",
+                        java.time.Clock.fixed(now, java.time.ZoneOffset.UTC));
+        InventoryReservation expired = new InventoryReservation(ReservationId.generate(), "tenant-test",
+                item, warehouse, null, new BigDecimal("2"), "EA", ReservationStatus.ACTIVE,
+                "expiry-boundary", now.minusSeconds(60), now, 1);
+        fixedClockRepository.reserveIfAvailable(expired);
+
+        assertThrows(IllegalStateException.class, () -> fixedClockRepository.postReservedIssue(
+                expired.id(), movement(MovementType.ISSUE, new BigDecimal("-2"), "expired-issue"),
+                new BigDecimal("2")));
+        assertEquals(ReservationStatus.ACTIVE, fixedClockRepository.findReservation(expired.id()).status());
+        fixedClockRepository.postIssueIfAvailable(
+                movement(MovementType.ISSUE, new BigDecimal("-4"), "available-after-expiry"),
+                new BigDecimal("4"));
+        assertEquals(2, fixedClockRepository.findByItem(item).size());
+    }
+
+    @Test
+    void idempotent_reserved_issue_replays_after_reservation_is_committed() {
+        Instant now = Instant.parse("2026-12-31T00:00:00Z");
+        PostgresInventoryRepository fixedClockRepository =
+                new PostgresInventoryRepository(dataSource, "tenant-test",
+                        java.time.Clock.fixed(now, java.time.ZoneOffset.UTC));
+        InventoryReservation active = new InventoryReservation(ReservationId.generate(), "tenant-test",
+                item, warehouse, null, new BigDecimal("2"), "EA", ReservationStatus.ACTIVE,
+                "idempotent-issue", now.minusSeconds(60), now.plusSeconds(300), 1);
+        fixedClockRepository.reserveIfAvailable(active);
+        InventoryCommandKey key = new InventoryCommandKey("fulfillment", "issue-1");
+        InventoryMovement first = movement(MovementType.ISSUE, new BigDecimal("-2"), "fulfill-1");
+        InventoryMovement retry = movement(MovementType.ISSUE, new BigDecimal("-2"), "fulfill-1");
+
+        InventoryMovement posted = fixedClockRepository.postReservedIssue(key, active.id(), first, new BigDecimal("2"));
+        InventoryMovement replayed = fixedClockRepository.postReservedIssue(key, active.id(), retry, new BigDecimal("2"));
+
+        assertEquals(posted.id(), replayed.id());
+        assertEquals(ReservationStatus.COMMITTED, fixedClockRepository.findReservation(active.id()).status());
+        assertEquals(2, fixedClockRepository.findByItem(item).size());
     }
 
     private boolean reserveWithSharedKey(InventoryCommandKey key, ItemId requestedItem,

@@ -13,18 +13,49 @@ import java.util.HashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Single-process reference adapter. Synchronization here does not provide
- * cross-process or durable database transaction guarantees.
+ * Single-process, single-tenant reference adapter. Use one repository instance per
+ * tenant; never share an instance across tenant request scopes. The legacy constructors
+ * bind to the first reservation tenant they accept. Prefer the explicit tenant constructor
+ * so the boundary is established before any operation is executed.
+ *
+ * Synchronization does not provide cross-process or durable database transaction guarantees.
  */
 public final class InMemoryInventoryRepository implements InventoryRepository {
     private final Clock clock;
+    private String tenantId;
 
     public InMemoryInventoryRepository() {
-        this(Clock.systemUTC());
+        this(null, Clock.systemUTC());
     }
 
     public InMemoryInventoryRepository(Clock clock) {
+        this(null, clock);
+    }
+
+    public InMemoryInventoryRepository(String tenantId) {
+        this(tenantId, Clock.systemUTC());
+    }
+
+    public InMemoryInventoryRepository(String tenantId, Clock clock) {
         this.clock = java.util.Objects.requireNonNull(clock, "Clock is required");
+        this.tenantId = tenantId == null ? null : normalizeTenantId(tenantId);
+    }
+
+    private static String normalizeTenantId(String tenantId) {
+        String normalized = java.util.Objects.requireNonNull(tenantId, "Tenant is required").trim();
+        if (normalized.isBlank() || normalized.length() > 80) {
+            throw new IllegalArgumentException("Tenant must contain 1..80 characters");
+        }
+        return normalized;
+    }
+
+    private void requireTenant(String candidateTenantId) {
+        String candidate = normalizeTenantId(candidateTenantId);
+        if (tenantId == null) {
+            tenantId = candidate;
+        } else if (!tenantId.equals(candidate)) {
+            throw new SecurityException("Reservation tenant does not match in-memory repository tenant");
+        }
     }
     private final ConcurrentHashMap<ItemId, InventoryItem> items = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<WarehouseId, Warehouse> warehouses = new ConcurrentHashMap<>();
@@ -33,6 +64,7 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
     private final Map<ReservationId, InventoryReservation> reservations = new HashMap<>();
     private final Map<InventoryCommandKey, ReservationId> reservedIssueReservations = new HashMap<>();
     private final Map<InventoryCommandKey, ReservationId> reservationCommands = new HashMap<>();
+    private final Map<InventoryCommandKey, ReservationId> reservationReleaseCommands = new HashMap<>();
 
     @Override
     public void registerItem(InventoryItem item) {
@@ -66,6 +98,7 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
 
     @Override
     public synchronized InventoryMovement postIssueIfAvailable(InventoryCommandKey key, InventoryMovement movement, BigDecimal quantity) {
+        validateIssue(movement, quantity);
         List<InventoryMovement> existing = replayOrNull(key, List.of(movement));
         if (existing != null) return existing.get(0);
         postIssueIfAvailable(movement, quantity); commandMovements.put(key, List.of(movement)); return movement;
@@ -74,6 +107,7 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
     @Override
     public synchronized List<InventoryMovement> postTransferIfAvailable(InventoryCommandKey key, InventoryMovement outbound,
                                                                         InventoryMovement inbound, BigDecimal quantity) {
+        validateTransfer(outbound, inbound, quantity);
         List<InventoryMovement> requested = List.of(outbound, inbound);
         List<InventoryMovement> existing = replayOrNull(key, requested);
         if (existing != null) return existing;
@@ -89,6 +123,7 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
             InventoryMovement a = existing.get(i), b = requested.get(i);
             if (!a.itemId().equals(b.itemId()) || !a.warehouseId().equals(b.warehouseId())
                     || a.type() != b.type() || a.quantity().compareTo(b.quantity()) != 0
+                    || a.unitCost().compareTo(b.unitCost()) != 0
                     || !a.currency().equals(b.currency())
                     || !java.util.Objects.equals(a.referenceNumber(), b.referenceNumber()))
                 throw new IllegalArgumentException("Idempotency key payload mismatch");
@@ -102,6 +137,7 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
         if (reservation == null || reservation.status() != ReservationStatus.ACTIVE) {
             throw new IllegalArgumentException("An active reservation is required");
         }
+        requireTenant(reservation.tenantId());
         if (reservations.containsKey(reservation.id())) {
             throw new IllegalArgumentException("Reservation already exists: " + reservation.id().value());
         }
@@ -119,6 +155,7 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
     @Override
     public synchronized InventoryReservation reserveIfAvailable(InventoryCommandKey key, InventoryReservation reservation) {
         if (key == null || reservation == null) throw new IllegalArgumentException("Command key and reservation are required");
+        requireTenant(reservation.tenantId());
         ReservationId existingId = reservationCommands.get(key);
         if (existingId != null) {
             InventoryReservation existing = reservations.get(existingId);
@@ -132,6 +169,7 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
 
     private static boolean sameReservationPayload(InventoryReservation a, InventoryReservation b) {
         return a.tenantId().equals(b.tenantId()) && a.itemId().equals(b.itemId()) && a.warehouseId().equals(b.warehouseId())
+                && java.util.Objects.equals(a.storageLocationId(), b.storageLocationId())
                 && a.quantity().compareTo(b.quantity()) == 0 && a.uom().equals(b.uom())
                 && a.sourceReference().equals(b.sourceReference()) && java.util.Objects.equals(a.expiresAt(), b.expiresAt());
     }
@@ -156,7 +194,25 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
     }
 
     @Override
+    public synchronized InventoryReservation releaseReservationIfActive(InventoryCommandKey key, ReservationId id) {
+        if (key == null || id == null) throw new IllegalArgumentException("Release command key and reservation ID are required");
+        ReservationId prior = reservationReleaseCommands.get(key);
+        if (prior != null && !prior.equals(id)) {
+            throw new IllegalArgumentException("Idempotency key payload mismatch: reservation differs");
+        }
+        InventoryReservation current = findReservation(id);
+        if (current.status() == ReservationStatus.ACTIVE) {
+            current = updateReservation(current.release());
+        } else if (current.status() != ReservationStatus.RELEASED && current.status() != ReservationStatus.EXPIRED) {
+            throw new IllegalStateException("Cannot release reservation in state " + current.status());
+        }
+        reservationReleaseCommands.putIfAbsent(key, id);
+        return current;
+    }
+
+    @Override
     public synchronized InventoryReservation updateReservation(InventoryReservation updated) {
+        requireTenant(updated.tenantId());
         InventoryReservation current = reservations.get(updated.id());
         if (current == null) throw new IllegalArgumentException("Unknown reservation: " + updated.id().value());
         if (current.version() != updated.version() - 1) {
@@ -165,14 +221,20 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
         }
         if (!current.tenantId().equals(updated.tenantId()) || !current.itemId().equals(updated.itemId())
                 || !current.warehouseId().equals(updated.warehouseId())
+                || !java.util.Objects.equals(current.storageLocationId(), updated.storageLocationId())
                 || current.quantity().compareTo(updated.quantity()) != 0
                 || !current.uom().equals(updated.uom())
-                || !current.sourceReference().equals(updated.sourceReference())) {
+                || !current.sourceReference().equals(updated.sourceReference())
+                || !java.util.Objects.equals(current.expiresAt(), updated.expiresAt())) {
             throw new IllegalArgumentException("Reservation identity and quantity are immutable");
         }
         if (current.status() != ReservationStatus.ACTIVE
                 || (updated.status() != ReservationStatus.RELEASED && updated.status() != ReservationStatus.EXPIRED)) {
             throw new IllegalStateException("Only ACTIVE reservations may be released or expired through this operation");
+        }
+        if (updated.status() == ReservationStatus.EXPIRED
+                && (current.expiresAt() == null || current.expiresAt().isAfter(clock.instant()))) {
+            throw new IllegalStateException("Reservation has not reached its expiry time");
         }
         reservations.put(updated.id(), updated);
         return updated;
@@ -213,6 +275,7 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
     public synchronized InventoryMovement postReservedIssue(InventoryCommandKey key, ReservationId reservationId,
                                                             InventoryMovement movement, BigDecimal requiredQuantity) {
         if (key == null || reservationId == null) throw new IllegalArgumentException("Command key and reservation are required");
+        validateIssue(movement, requiredQuantity);
         List<InventoryMovement> existing = replayOrNull(key, List.of(movement));
         if (existing != null) {
             if (!reservationId.equals(reservedIssueReservations.get(key))) {
@@ -252,23 +315,7 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
     public synchronized void postTransferIfAvailable(InventoryMovement outbound,
                                                      InventoryMovement inbound,
                                                      BigDecimal requiredQuantity) {
-        validateIssue(outbound, requiredQuantity);
-        if (inbound == null || inbound.type() != MovementType.RECEIPT) {
-            throw new IllegalArgumentException("Inbound transfer movement must be a receipt");
-        }
-        if (!outbound.itemId().equals(inbound.itemId())) {
-            throw new IllegalArgumentException("Transfer movements must reference the same item");
-        }
-        if (outbound.warehouseId().equals(inbound.warehouseId())) {
-            throw new IllegalArgumentException("Transfer source and destination must differ");
-        }
-        if (inbound.quantity().compareTo(requiredQuantity) != 0) {
-            throw new IllegalArgumentException("Inbound quantity must equal transfer quantity");
-        }
-        if (!outbound.currency().equals(inbound.currency())
-                || outbound.unitCost().compareTo(inbound.unitCost()) != 0) {
-            throw new IllegalArgumentException("Transfer valuation and currencies must match");
-        }
+        validateTransfer(outbound, inbound, requiredQuantity);
         BigDecimal onHand = onHand(outbound.itemId(), outbound.warehouseId());
         BigDecimal available = onHand.subtract(activeReserved(outbound.itemId(), outbound.warehouseId()));
         if (available.compareTo(requiredQuantity) < 0) {
@@ -279,6 +326,17 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
         // Both movements are appended while holding the same lock used by reads and issues.
         movements.add(outbound);
         movements.add(inbound);
+    }
+
+    private static void validateTransfer(InventoryMovement outbound, InventoryMovement inbound,
+                                         BigDecimal requiredQuantity) {
+        validateIssue(outbound, requiredQuantity);
+        if (inbound == null || inbound.type() != MovementType.RECEIPT) throw new IllegalArgumentException("Inbound transfer movement must be a receipt");
+        if (!outbound.itemId().equals(inbound.itemId())) throw new IllegalArgumentException("Transfer movements must reference the same item");
+        if (outbound.warehouseId().equals(inbound.warehouseId())) throw new IllegalArgumentException("Transfer source and destination must differ");
+        if (inbound.quantity().compareTo(requiredQuantity) != 0) throw new IllegalArgumentException("Inbound quantity must equal transfer quantity");
+        if (!outbound.currency().equals(inbound.currency()) || outbound.unitCost().compareTo(inbound.unitCost()) != 0)
+            throw new IllegalArgumentException("Transfer valuation and currencies must match");
     }
 
     private static void validateIssue(InventoryMovement movement, BigDecimal requiredQuantity) {

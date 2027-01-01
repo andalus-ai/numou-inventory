@@ -46,6 +46,8 @@ public final class TenantScopedInventoryService {
         service(tenantId).registerItem(Objects.requireNonNull(item, "Inventory item is required"));
     }
 
+    /** @deprecated Warehouse master data is managed by numou-warehouse. */
+    @Deprecated(forRemoval = false)
     public void registerWarehouse(String tenantId, Warehouse warehouse) {
         service(tenantId).registerWarehouse(Objects.requireNonNull(warehouse, "Warehouse is required"));
     }
@@ -112,6 +114,14 @@ public final class TenantScopedInventoryService {
     public InventoryReservation releaseReservationIfActive(String tenantId, ReservationId reservationId) {
         String normalizedTenant = requireTenant(tenantId);
         return service(normalizedTenant).releaseReservationIfActive(normalizedTenant, reservationId);
+    }
+
+    /** Releases a reservation with a durable tenant-scoped command receipt. */
+    public InventoryReservation releaseReservationIfActive(String tenantId, InventoryCommandKey key,
+                                                            ReservationId reservationId) {
+        String normalizedTenant = requireTenant(tenantId);
+        return service(normalizedTenant).releaseReservationIfActive(
+                normalizedTenant, scopedKey(normalizedTenant, key), reservationId);
     }
 
     public InventoryReservation releaseReservation(String tenantId, ReservationId reservationId) {
