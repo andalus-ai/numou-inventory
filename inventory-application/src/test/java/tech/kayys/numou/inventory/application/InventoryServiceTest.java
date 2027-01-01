@@ -30,6 +30,10 @@ class InventoryServiceTest {
                 BigDecimal.ONE, new BigDecimal("2.00"), "IDR", "CLOCK-TEST");
 
         assertEquals(fixedInstant, movement.occurredAt());
+
+        InventoryReservation reservation = service.reserve("tenant-clock", ItemId.generate(), WarehouseId.generate(),
+                BigDecimal.ONE, "PCS", "CLOCK-RESERVATION", null);
+        assertEquals(fixedInstant, reservation.createdAt());
     }
 
     @Test

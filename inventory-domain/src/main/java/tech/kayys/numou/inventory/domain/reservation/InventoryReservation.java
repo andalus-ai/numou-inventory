@@ -51,6 +51,7 @@ public record InventoryReservation(
         }
     }
 
+    /** Compatibility factory; application code should supply its injected clock explicitly. */
     public static InventoryReservation create(
             String tenantId,
             ItemId itemId,
@@ -60,20 +61,38 @@ public record InventoryReservation(
             String sourceReference,
             Instant expiresAt
     ) {
+        return create(tenantId, itemId, warehouseId, quantity, uom, sourceReference, Instant.now(), expiresAt);
+    }
+
+    /** Creates a reservation with an application-supplied creation instant. */
+    public static InventoryReservation create(
+            String tenantId,
+            ItemId itemId,
+            WarehouseId warehouseId,
+            BigDecimal quantity,
+            String uom,
+            String sourceReference,
+            Instant createdAt,
+            Instant expiresAt
+    ) {
+        return create(tenantId, itemId, warehouseId, quantity, uom, sourceReference,
+                Instant.now(), expiresAt);
+    }
+
+    public static InventoryReservation create(
+            String tenantId,
+            ItemId itemId,
+            WarehouseId warehouseId,
+            BigDecimal quantity,
+            String uom,
+            String sourceReference,
+            Instant createdAt,
+            Instant expiresAt
+    ) {
         return new InventoryReservation(
-                ReservationId.generate(),
-                tenantId,
-                itemId,
-                warehouseId,
-                null,
-                quantity,
-                uom,
-                ReservationStatus.ACTIVE,
-                sourceReference,
-                Instant.now(),
-                expiresAt,
-                1
-        );
+                ReservationId.generate(), tenantId, itemId, warehouseId, null,
+                quantity, uom, ReservationStatus.ACTIVE, sourceReference,
+                Objects.requireNonNull(createdAt, "createdAt cannot be null"), expiresAt, 1);
     }
 
     /** Shared foundation quantity view; the stored BigDecimal/UOM fields remain serialization-compatible. */

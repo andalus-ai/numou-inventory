@@ -19,6 +19,10 @@ Create a repository instance for a single tenant through the configured TenantIn
 
 The Flyway migration is in src/main/resources/db/migration/V1__inventory_ledger_and_reservations.sql. Include this adapter's Flyway location in the service's migration configuration and provide a PostgreSQL datasource.
 
+## Product-linked checkout reservations
+
+`ProductInventoryReservationService` uses the tenant-scoped product link repository and item master before delegating reservation creation to the existing durable inventory command path. The caller must provide the exact inventory item and warehouse selected by its variant/location policy; the adapter does not guess a warehouse. See [Product-linked reservation integration](../docs/PRODUCT-LINKED-RESERVATION-INTEGRATION.md).
+
 ## Important deployment note
 
 This is the first durable adapter milestone. Production rollout still requires an application wiring change that binds the tenant repository provider to this adapter, PostgreSQL integration CI with a real service datasource, and operational validation of connection pool, migration ownership, backup/restore, and metrics. Keep the in-memory adapter for deterministic unit tests only.

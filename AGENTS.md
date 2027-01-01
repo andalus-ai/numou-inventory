@@ -22,7 +22,7 @@ These rules complement Numou Core contributor guidelines. Source code and tests 
 - Domain is independent of Quarkus, persistence, transport and infrastructure.
 - Application use cases depend on domain and outbound ports; adapters implement ports.
 - Keep SPI/contracts explicit and stable. Avoid dependencies on another capability's private implementation or database.
-- Tenant identity and authorization are explicit at application boundaries and enforced again in persistence queries/constraints.
+- Tenant identity and authorization are explicit at application boundaries and enforced again in persistence queries/constraints. Every repository instance, including the in-memory reference adapter, is scoped to exactly one tenant; never share an instance across tenants.
 - Stock posting, reservation, release, issue and transfer are transactionally safe under concurrency.
 - Idempotency keys are tenant-scoped, payload-bound and durably recorded in the same transaction as the business effect.
 - Use transactional outbox for externally observable committed events. Never publish before commit.
