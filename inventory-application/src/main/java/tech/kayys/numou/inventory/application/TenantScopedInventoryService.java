@@ -114,6 +114,14 @@ public final class TenantScopedInventoryService {
         return service(normalizedTenant).releaseReservationIfActive(normalizedTenant, reservationId);
     }
 
+    /** Releases a reservation with a durable tenant-scoped command receipt. */
+    public InventoryReservation releaseReservationIfActive(String tenantId, InventoryCommandKey key,
+                                                            ReservationId reservationId) {
+        String normalizedTenant = requireTenant(tenantId);
+        return service(normalizedTenant).releaseReservationIfActive(
+                normalizedTenant, scopedKey(normalizedTenant, key), reservationId);
+    }
+
     public InventoryReservation releaseReservation(String tenantId, ReservationId reservationId) {
         String normalizedTenant = requireTenant(tenantId);
         return service(normalizedTenant).releaseReservation(normalizedTenant, reservationId);

@@ -66,6 +66,22 @@ class PostgresInventoryRepositoryTest {
     }
 
     @Test
+    void release_command_replay_is_atomic_and_payload_bound() {
+        InventoryReservation first = repository.reserveIfAvailable(reservation(BigDecimal.ONE, "release-line-1"));
+        InventoryReservation second = repository.reserveIfAvailable(reservation(BigDecimal.ONE, "release-line-2"));
+        InventoryCommandKey key = new InventoryCommandKey("fulfillment:release", "release-command-1");
+
+        InventoryReservation released = repository.releaseReservationIfActive(key, first.id());
+        InventoryReservation replay = repository.releaseReservationIfActive(key, first.id());
+
+        assertEquals(ReservationStatus.RELEASED, released.status());
+        assertEquals(released.id(), replay.id());
+        assertEquals(released.version(), replay.version());
+        assertThrows(IllegalArgumentException.class,
+                () -> repository.releaseReservationIfActive(key, second.id()));
+    }
+
+    @Test
     void concurrent_reservations_cannot_oversell_stock() throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch ready = new CountDownLatch(2);

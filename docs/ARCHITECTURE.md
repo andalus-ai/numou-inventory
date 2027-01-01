@@ -61,3 +61,8 @@ The migrated source still includes a `Warehouse` aggregate, physical `StorageLoc
 ## Verification status
 
 The source implementation and tests are copied, but this PR does not claim a successful standalone Maven build or PostgreSQL integration run. Those checks must be run in CI before merge.
+
+
+## Transactional outbox rollout
+
+The V4 outbox schema and `InventoryOutbox` SPI are introduced as a staged foundation. See [OUTBOX.md](OUTBOX.md) for delivery guarantees and rollout requirements. This is not production-complete until all stock mutation paths append versioned events on the same JDBC transaction and a PostgreSQL relay implements lease/acknowledge/retry with multi-worker integration tests.

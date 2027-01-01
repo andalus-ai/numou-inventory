@@ -153,6 +153,13 @@ public final class InventoryService {
         return repository.updateReservation(current.release());
     }
 
+    /** Idempotent release command; the key is tenant-scoped by the facade and bound to this reservation ID. */
+    public InventoryReservation releaseReservationIfActive(String tenantId, InventoryCommandKey key, ReservationId id) {
+        reservationForTenant(tenantId, id);
+        Objects.requireNonNull(key, "Command key is required");
+        return repository.releaseReservationIfActive(key, id);
+    }
+
     public InventoryReservation findReservation(String tenantId, ReservationId id) { return reservationForTenant(tenantId, id); }
 
     /**
