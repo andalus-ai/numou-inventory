@@ -132,6 +132,7 @@ class InventoryServiceTest {
 
         @Override public void registerItem(InventoryItem item) {}
         @Override public void registerWarehouse(Warehouse warehouse) {}
+        @Override public InventoryReservation reserveIfAvailable(InventoryReservation reservation) { return reservation; }
 
         @Override
         public synchronized void saveMovement(InventoryMovement movement) {

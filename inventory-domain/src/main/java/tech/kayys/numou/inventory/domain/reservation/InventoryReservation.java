@@ -75,24 +75,20 @@ public record InventoryReservation(
             Instant createdAt,
             Instant expiresAt
     ) {
-        return create(tenantId, itemId, warehouseId, quantity, uom, sourceReference,
-                Instant.now(), expiresAt);
-    }
-
-    public static InventoryReservation create(
-            String tenantId,
-            ItemId itemId,
-            WarehouseId warehouseId,
-            BigDecimal quantity,
-            String uom,
-            String sourceReference,
-            Instant createdAt,
-            Instant expiresAt
-    ) {
         return new InventoryReservation(
-                ReservationId.generate(), tenantId, itemId, warehouseId, null,
-                quantity, uom, ReservationStatus.ACTIVE, sourceReference,
-                Objects.requireNonNull(createdAt, "createdAt cannot be null"), expiresAt, 1);
+                ReservationId.generate(),
+                tenantId,
+                itemId,
+                warehouseId,
+                null,
+                quantity,
+                uom,
+                ReservationStatus.ACTIVE,
+                sourceReference,
+                Objects.requireNonNull(createdAt, "createdAt cannot be null"),
+                expiresAt,
+                1
+        );
     }
 
     /** Shared foundation quantity view; the stored BigDecimal/UOM fields remain serialization-compatible. */
