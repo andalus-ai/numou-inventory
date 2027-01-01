@@ -2,6 +2,7 @@ package tech.kayys.numou.inventory.application;
 
 import org.junit.jupiter.api.Test;
 import tech.kayys.numou.inventory.domain.inventory.*;
+import tech.kayys.numou.inventory.domain.reservation.*;
 import tech.kayys.numou.inventory.spi.InventoryRepository;
 
 import java.lang.reflect.Proxy;
@@ -43,6 +44,32 @@ class TenantScopedInventoryServiceTest {
         assertNotNull(observedKey.get());
         assertEquals("tenant:tenant-b:orders", observedKey.get().scope());
         assertEquals("request-7", observedKey.get().key());
+    }
+
+    @Test
+    void reservation_release_command_key_is_scoped_to_tenant() {
+        AtomicReference<InventoryCommandKey> observedKey = new AtomicReference<>();
+        InventoryReservation reservation = new InventoryReservation(
+                ReservationId.generate(), "tenant-c", ItemId.generate(), WarehouseId.generate(), null,
+                BigDecimal.ONE, "EA", ReservationStatus.ACTIVE, "order-line",
+                java.time.Instant.parse("2026-01-01T00:00:00Z"),
+                java.time.Instant.parse("2026-01-01T00:10:00Z"), 1);
+        TenantScopedInventoryService service = new TenantScopedInventoryService(tenant ->
+                repositoryProxy((method, args) -> {
+                    if (method.equals("findReservation")) return reservation;
+                    if (method.equals("releaseReservationIfActive")) {
+                        observedKey.set((InventoryCommandKey) args[0]);
+                        return reservation.release();
+                    }
+                    return defaultValue(method, args);
+                }));
+
+        service.releaseReservationIfActive("tenant-c",
+                new InventoryCommandKey("fulfillment:release", "release-1"), reservation.id());
+
+        assertNotNull(observedKey.get());
+        assertEquals("tenant:tenant-c:fulfillment:release", observedKey.get().scope());
+        assertEquals("release-1", observedKey.get().key());
     }
 
     @Test

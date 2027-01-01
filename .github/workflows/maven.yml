@@ -1,0 +1,42 @@
+name: Inventory Maven
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Java 21 Maven reactor
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Inventory
+        uses: actions/checkout@v4
+        with:
+          path: numou-inventory
+
+      - name: Check out Numou Core
+        uses: actions/checkout@v4
+        with:
+          repository: andalus-ai/numu
+          path: numu
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: |
+            numou-inventory/**/pom.xml
+            numu/core/**/pom.xml
+
+      - name: Install shared Numou parent and Foundation domain artifact
+        run: mvn -B -ntp -f numu/core/pom.xml -pl foundation/numou-foundation-domain -am install -DskipTests
+
+      - name: Verify Inventory reactor
+        run: mvn -B -ntp -f numou-inventory/pom.xml verify
