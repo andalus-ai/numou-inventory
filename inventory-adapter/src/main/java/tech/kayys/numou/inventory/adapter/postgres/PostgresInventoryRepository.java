@@ -470,6 +470,7 @@ public final class PostgresInventoryRepository implements InventoryRepository {
     }
     private static boolean sameReservationIdentity(InventoryReservation a,InventoryReservation b) {
         return a.tenantId().equals(b.tenantId())&&a.itemId().equals(b.itemId())&&a.warehouseId().equals(b.warehouseId())
+            &&Objects.equals(a.storageLocationId(),b.storageLocationId())
             &&a.quantity().compareTo(b.quantity())==0&&a.uom().equals(b.uom())&&a.sourceReference().equals(b.sourceReference())
             &&Objects.equals(a.expiresAt(),b.expiresAt());
     }

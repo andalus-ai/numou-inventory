@@ -169,6 +169,7 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
 
     private static boolean sameReservationPayload(InventoryReservation a, InventoryReservation b) {
         return a.tenantId().equals(b.tenantId()) && a.itemId().equals(b.itemId()) && a.warehouseId().equals(b.warehouseId())
+                && java.util.Objects.equals(a.storageLocationId(), b.storageLocationId())
                 && a.quantity().compareTo(b.quantity()) == 0 && a.uom().equals(b.uom())
                 && a.sourceReference().equals(b.sourceReference()) && java.util.Objects.equals(a.expiresAt(), b.expiresAt());
     }
@@ -220,9 +221,11 @@ public final class InMemoryInventoryRepository implements InventoryRepository {
         }
         if (!current.tenantId().equals(updated.tenantId()) || !current.itemId().equals(updated.itemId())
                 || !current.warehouseId().equals(updated.warehouseId())
+                || !java.util.Objects.equals(current.storageLocationId(), updated.storageLocationId())
                 || current.quantity().compareTo(updated.quantity()) != 0
                 || !current.uom().equals(updated.uom())
-                || !current.sourceReference().equals(updated.sourceReference())) {
+                || !current.sourceReference().equals(updated.sourceReference())
+                || !java.util.Objects.equals(current.expiresAt(), updated.expiresAt())) {
             throw new IllegalArgumentException("Reservation identity and quantity are immutable");
         }
         if (current.status() != ReservationStatus.ACTIVE
